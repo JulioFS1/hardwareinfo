@@ -1,0 +1,27 @@
+# Registro de decisões técnicas
+
+1. **Sem driver de kernel.** Temperatura do pacote da CPU, Vcore, consumo da CPU e ventoinhas da placa-mãe exigem acesso a MSRs ou ao Super I/O. O Windows só permite isso a drivers de kernel, que a seção 8 restringe. O aplicativo os mostra como "Não suportado". Precisa ser reavaliado antes da Fase 3.
+2. **Uso de CPU lido do kernel.** No teste sem contadores de desempenho, a `sysinfo` devolveu 0 % em vez de erro. A leitura passou a usar `NtQuerySystemInformation`, que informa a falha. Cobre um grupo de até 64 threads.
+3. **Clock da CPU adiado para a Fase 3.** A frequência da `sysinfo` no Windows não separa clock nominal de efetivo, o que a seção 3.2 proíbe confundir.
+4. **egui com OpenGL (`glow`).** Executável e uso de memória menores que com `wgpu`. Depende de OpenGL 2.0 ou superior, presente nos drivers dos três fabricantes. Pode falhar em área de trabalho remota ou máquina virtual sem aceleração.
+5. **NVML por `libloading`, sem `nvml-wrapper`.** São quatro funções nesta fase. Reavaliar na Fase 3, quando a lista crescer.
+6. **DLLs de fabricantes só de `System32`.** Evita executar uma DLL plantada na pasta do programa.
+7. **Threads em vez de `tokio`.** As APIs de hardware são bloqueantes e os coletores são poucos.
+8. **`windows` 0.62 e não a versão mais nova.** É a mesma usada por `sysinfo` e `wmi`, o que evita compilar duas cópias.
+9. **Ícones próprios.** Desenhados no código em uma grade de 24 x 24. A imagem de referência é de um banco de imagens e serviu só para o estilo.
+10. **Gráficos próprios, sem `egui_plot`.** Precisávamos de lacunas e de poucos elementos; são cerca de 200 linhas.
+11. **Interface em português.** Os nomes em inglês da seção 4.6 foram traduzidos. A seleção de idioma fica para depois.
+12. **Rede, Energia e Monitoramento na Fase 3.** O roadmap não atribui fase às duas primeiras; ficam junto com a telemetria.
+
+## Bibliotecas
+
+| Biblioteca | Uso | Licença |
+|---|---|---|
+| eframe 0.38 | Interface | MIT ou Apache-2.0 |
+| sysinfo 0.40 | Memória, sistema e processo | MIT |
+| windows 0.62, wmi 0.18 | APIs do Windows | MIT ou Apache-2.0 |
+| raw-cpuid 11 | Identificação da CPU | MIT |
+| libloading 0.9 | Bibliotecas dos fabricantes | ISC |
+| serde, serde_json, thiserror, chrono, directories | Dados, erros, datas e pastas | MIT ou Apache-2.0 |
+| tracing, tracing-subscriber, tracing-appender | Log | MIT |
+| winresource (compilação) | Ícone e manifesto | MIT |

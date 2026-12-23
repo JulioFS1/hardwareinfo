@@ -1,0 +1,15 @@
+//! Estado do aplicativo, independente da biblioteca gráfica.
+
+pub mod format;
+pub mod logging;
+pub mod navigation;
+pub mod settings;
+pub mod state;
+
+use std::path::PathBuf;
+
+/// Pastas do aplicativo no perfil do usuário, ou `None` sem perfil acessível.
+pub fn data_dir() -> Option<PathBuf> {
+    let dirs = directories::ProjectDirs::from("", "", "HardwareMonitor")?;
+    Some(dirs.data_local_dir().to_owned())
+}

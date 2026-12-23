@@ -1,0 +1,315 @@
+//! Componentes compartilhados pelas páginas.
+
+use std::hash::Hash;
+
+use eframe::egui::{
+    self, Align, Align2, Color32, Frame, Layout, Margin, Painter, Pos2, Rect, Response, RichText,
+    Sense, Stroke, StrokeKind, Ui, pos2, vec2,
+};
+
+use super::{
+    charts,
+    theme::{self, Palette, palette},
+};
+use crate::{
+    app::{format, state::AppState},
+    core::{
+        compat::ProbeStatus,
+        metrics::{DeviceId, Metric, MetricSample, Outcome, SampleStatus, Unit},
+    },
+    monitoring::{history::Stats, scheduler::Health},
+};
+
+pub const GAP: f32 = 12.0;
+
+/// Painel retangular com título, ocupando a largura disponível.
+pub fn panel<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let p = palette(ui);
+    Frame::new()
+        .fill(p.surface)
+        .stroke(Stroke::new(1.0, p.border))
+        .corner_radius(theme::RADIUS)
+        .inner_margin(Margin::symmetric(14, 11))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(title)
+                    .font(theme::semibold(13.0))
+                    .color(p.text),
+            );
+            ui.add_space(3.0);
+            add(ui)
+        })
+        .inner
+}
+
+/// Nível visual de um estado. A forma acompanha a cor, para que a informação
+/// não dependa só dela.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Ok,
+    Warning,
+    Critical,
+    Neutral,
+}
+
+impl Level {
+    pub fn color(self, p: &Palette) -> Color32 {
+        match self {
+            Self::Ok => p.ok,
+            Self::Warning => p.warning,
+            Self::Critical => p.critical,
+            Self::Neutral => p.muted,
+        }
+    }
+
+    pub fn paint(self, painter: &Painter, center: Pos2, p: &Palette) {
+        let color = self.color(p);
+        let square = Rect::from_center_size(center, vec2(8.0, 8.0));
+        let stroke = Stroke::new(1.5, color);
+        match self {
+            Self::Ok => {
+                painter.rect_filled(square, 0.0, color);
+            }
+            Self::Warning => {
+                let points = vec![
+                    square.center_top(),
+                    square.right_bottom(),
+                    square.left_bottom(),
+                ];
+                painter.add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
+            }
+            Self::Critical => {
+                painter.line_segment([square.left_top(), square.right_bottom()], stroke);
+                painter.line_segment([square.right_top(), square.left_bottom()], stroke);
+            }
+            Self::Neutral => {
+                painter.rect_stroke(square, 0.0, stroke, StrokeKind::Inside);
+            }
+        }
+    }
+}
+
+impl From<ProbeStatus> for Level {
+    fn from(status: ProbeStatus) -> Self {
+        match status {
+            ProbeStatus::Ok => Self::Ok,
+            ProbeStatus::Partial | ProbeStatus::PermissionDenied | ProbeStatus::TimedOut => {
+                Self::Warning
+            }
+            ProbeStatus::Error => Self::Critical,
+            ProbeStatus::Unsupported => Self::Neutral,
+        }
+    }
+}
+
+/// Nível, rótulo e detalhe do estado de um coletor.
+pub fn health(health: &Health) -> (Level, &'static str, String) {
+    match health {
+        Health::Starting => (Level::Neutral, "Iniciando", String::new()),
+        Health::Running => (Level::Ok, "OK", String::new()),
+        Health::Failing(error) => (Level::Warning, error.status().label(), error.to_string()),
+        Health::Stopped(reason) => (Level::Critical, "Encerrado", reason.clone()),
+    }
+}
+
+/// Linha de estado: símbolo, nome, rótulo e detalhe em colunas.
+pub fn status_row(ui: &mut Ui, level: Level, name: &str, label: &str, detail: &str) -> Response {
+    let p = palette(ui);
+    let width = ui.available_width();
+    let name_width = (width * 0.32).clamp(150.0, 260.0);
+    let label_width = 118.0;
+    let detail_x = 18.0 + name_width + label_width;
+    let wrap = (width - detail_x).max(80.0);
+    let painter = ui.painter();
+    let name = painter.layout(name.into(), theme::sans(13.0), p.text, name_width - 10.0);
+    let detail = painter.layout(detail.into(), theme::sans(12.5), p.muted, wrap);
+    let height = name.size().y.max(detail.size().y) + 11.0;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let painter = ui.painter_at(rect);
+    let y = rect.center().y;
+    level.paint(&painter, pos2(rect.left() + 5.0, y), p);
+    let left = |x: f32, h: f32| pos2(rect.left() + x, y - h / 2.0);
+    painter.galley(left(18.0, name.size().y), name, p.text);
+    painter.text(
+        pos2(rect.left() + 18.0 + name_width, y),
+        Align2::LEFT_CENTER,
+        label,
+        theme::medium(12.5),
+        p.text,
+    );
+    painter.galley(left(detail_x, detail.size().y), detail, p.muted);
+    divider(&painter, rect, p);
+    response
+}
+
+fn divider(painter: &Painter, rect: Rect, p: &Palette) {
+    let stroke = Stroke::new(1.0, p.border);
+    painter.hline(rect.x_range(), rect.bottom() - 0.5, stroke);
+}
+
+/// Tabela de propriedades. Clicar em uma linha copia o valor.
+pub fn properties(
+    ui: &mut Ui,
+    state: &AppState,
+    device: &DeviceId,
+    rows: &[(&str, Metric)],
+    show_source: bool,
+) {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    for (label, metric) in rows {
+        let sample = state.store.latest(device, *metric);
+        property(ui, label, sample, show_source);
+    }
+}
+
+fn property(ui: &mut Ui, label: &str, sample: Option<&MetricSample>, show_source: bool) {
+    let p = palette(ui);
+    let value = sample.and_then(format::sample);
+    let (text, color) = match (sample, &value) {
+        (_, Some(value)) => (value.clone(), p.text),
+        (Some(sample), None) => (sample.status().label().to_owned(), p.muted),
+        (None, None) => ("Aguardando leitura".to_owned(), p.muted),
+    };
+    let width = ui.available_width();
+    let label_width = (width * 0.3).clamp(120.0, 210.0);
+    let source_width = if show_source { 270.0 } else { 0.0 };
+    let wrap = (width - label_width - source_width).max(100.0);
+    let galley = ui
+        .painter()
+        .layout(text, theme::mono(12.5), color, wrap - 12.0);
+    let height = galley.size().y + 11.0;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let painter = ui.painter_at(rect);
+    if response.hovered() && value.is_some() {
+        painter.rect_filled(rect, 0.0, p.background);
+    }
+    let y = rect.center().y;
+    painter.text(
+        pos2(rect.left(), y),
+        Align2::LEFT_CENTER,
+        label,
+        theme::sans(13.0),
+        p.muted,
+    );
+    let origin = pos2(rect.left() + label_width, y - galley.size().y / 2.0);
+    painter.galley(origin, galley, color);
+    if let Some(sample) = sample.filter(|_| show_source) {
+        painter.text(
+            pos2(rect.right(), y),
+            Align2::RIGHT_CENTER,
+            format!("{} · {}", sample.origin.label(), sample.source.label()),
+            theme::sans(12.0),
+            p.muted,
+        );
+    }
+    divider(&painter, rect, p);
+    if let Some(value) = value {
+        if response.clicked() {
+            ui.ctx().copy_text(value);
+        }
+        response.on_hover_text("Clique para copiar");
+    } else if let Some(Outcome::Missing { detail, .. }) = sample.map(MetricSample::outcome) {
+        response.on_hover_text(detail);
+    }
+}
+
+/// Barra fina de utilização, de 0 a 100. `None` deixa só o trilho.
+pub fn bar(painter: &Painter, rect: Rect, percent: Option<f64>, p: &Palette) {
+    painter.rect_filled(rect, 0.0, p.track);
+    if let Some(percent) = percent {
+        let mut fill = rect;
+        let ratio = (percent / 100.0).clamp(0.0, 1.0) as f32;
+        fill.set_width(rect.width() * ratio);
+        painter.rect_filled(fill, 0.0, theme::CYAN);
+    }
+}
+
+/// Valor em destaque de uma leitura e o aviso, se ela não for atual.
+pub fn headline(
+    state: &AppState,
+    collector: &str,
+    device: &DeviceId,
+    metric: Metric,
+) -> (Option<String>, Option<&'static str>) {
+    let Some(sample) = state.store.latest(device, metric) else {
+        return (None, Some("Aguardando leitura"));
+    };
+    let status = state.status(collector, sample);
+    let warning = (status != SampleStatus::Available).then(|| status.label());
+    (format::sample(sample), warning)
+}
+
+/// Seletor de opções lado a lado, com cantos retos.
+pub fn choices<T: PartialEq + Copy>(
+    ui: &mut Ui,
+    id: impl Hash + std::fmt::Debug,
+    current: &mut T,
+    options: impl IntoIterator<Item = (T, String)>,
+) {
+    ui.push_id(id, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for (value, label) in options {
+                let selected = *current == value;
+                let mut button = egui::Button::new(label).min_size(vec2(48.0, 28.0));
+                if selected {
+                    button = button.stroke(Stroke::new(1.5, theme::CYAN));
+                }
+                if ui.add(button).clicked() {
+                    *current = value;
+                }
+            }
+        });
+    });
+}
+
+pub fn stats_text(stats: Stats) -> String {
+    let percent = |value| format::number(value, Unit::Percent);
+    format!(
+        "Mínimo {}   Máximo {}   Média {}",
+        percent(stats.min),
+        percent(stats.max),
+        percent(stats.average)
+    )
+}
+
+/// Painel com valor atual, estatísticas e gráfico de um percentual.
+pub fn usage_panel(
+    ui: &mut Ui,
+    state: &AppState,
+    title: &str,
+    collector: &str,
+    device: &DeviceId,
+    metric: Metric,
+) {
+    let p = palette(ui);
+    panel(ui, title, |ui| {
+        let (value, warning) = headline(state, collector, device, metric);
+        ui.horizontal(|ui| {
+            let text = value.as_deref().unwrap_or("—");
+            let color = if warning.is_some() { p.muted } else { p.text };
+            ui.label(
+                RichText::new(text)
+                    .font(theme::mono_medium(24.0))
+                    .color(color),
+            );
+            if let Some(warning) = warning {
+                ui.label(RichText::new(warning).color(p.muted));
+            }
+            let layout = Layout::right_to_left(Align::Center);
+            ui.with_layout(layout, |ui| {
+                if let Some(stats) = state.store.stats(device, metric) {
+                    ui.label(
+                        RichText::new(stats_text(stats))
+                            .font(theme::mono(12.0))
+                            .color(p.muted),
+                    );
+                }
+            });
+        });
+        if let Some(points) = state.store.points(device, metric) {
+            charts::percent_history(ui, points, state.store.retention(), 190.0);
+        }
+    });
+}

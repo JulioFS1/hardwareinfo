@@ -1,0 +1,92 @@
+//! Processador: utilização, carga por thread e identificação.
+
+use eframe::egui::{Align2, Rect, Sense, Ui, pos2, vec2};
+
+use super::{
+    theme::{self, palette},
+    widgets::{GAP, bar, panel, properties, usage_panel},
+};
+use crate::{
+    app::{format, state::AppState},
+    core::metrics::{DeviceId, SampleStatus, Unit, metric},
+};
+
+pub fn show(ui: &mut Ui, state: &mut AppState) {
+    ui.spacing_mut().item_spacing.y = GAP;
+    usage_panel(
+        ui,
+        state,
+        "Utilização",
+        "cpu",
+        &DeviceId::CPU,
+        metric::CPU_USAGE,
+    );
+    panel(ui, "Carga por thread", |ui| threads(ui, state));
+    panel(ui, "Identificação", |ui| {
+        properties(
+            ui,
+            state,
+            &DeviceId::CPU,
+            &[
+                ("Modelo", metric::CPU_BRAND),
+                ("Fabricante", metric::CPU_VENDOR),
+                ("Família", metric::CPU_FAMILY),
+                ("Modelo (CPUID)", metric::CPU_MODEL),
+                ("Stepping", metric::CPU_STEPPING),
+                ("Núcleos físicos", metric::CPU_CORES),
+                ("Threads", metric::CPU_THREADS),
+                ("Virtualização", metric::CPU_VIRTUALIZATION),
+                ("Instruções", metric::CPU_FEATURES),
+            ],
+            true,
+        );
+    });
+}
+
+fn threads(ui: &mut Ui, state: &AppState) {
+    let p = palette(ui);
+    let samples: Vec<_> = (0..)
+        .map_while(|i| {
+            let device = DeviceId::cpu_thread(i);
+            state.store.latest(&device, metric::CPU_USAGE)
+        })
+        .collect();
+    let columns = ((ui.available_width() / 210.0) as usize)
+        .clamp(1, 8)
+        .min(samples.len().max(1));
+    ui.spacing_mut().item_spacing = vec2(18.0, 2.0);
+    // Preenche por coluna, para que a numeração desça na vertical.
+    let rows = samples.len().div_ceil(columns);
+    ui.columns(columns, |cells| {
+        for (index, sample) in samples.iter().enumerate() {
+            let ui = &mut cells[index / rows];
+            let size = vec2(ui.available_width(), 22.0);
+            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+            let current = state.status("cpu", sample) == SampleStatus::Available;
+            let value = sample.number().filter(|_| current);
+            let text = value.map_or("—".into(), |v| format::number(v, Unit::Percent));
+            let painter = ui.painter();
+            let y = rect.center().y;
+            let font = theme::mono(12.0);
+            painter.text(
+                pos2(rect.left(), y),
+                Align2::LEFT_CENTER,
+                format!("{index:>2}"),
+                font.clone(),
+                p.muted,
+            );
+            painter.text(
+                pos2(rect.right(), y),
+                Align2::RIGHT_CENTER,
+                text,
+                font,
+                p.text,
+            );
+            let track = Rect::from_min_max(
+                pos2(rect.left() + 26.0, y - 3.0),
+                pos2(rect.right() - 62.0, y + 3.0),
+            );
+            bar(painter, track, value, p);
+        }
+    });
+}

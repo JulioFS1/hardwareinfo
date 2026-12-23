@@ -1,0 +1,61 @@
+[package]
+name = "hardware-monitor"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Monitoramento e diagnóstico de hardware"
+publish = false
+
+[lib]
+name = "hardware_monitor"
+path = "src/lib.rs"
+
+[[bin]]
+name = "hardware-monitor"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+directories = "6"
+eframe = { version = "0.38", default-features = false, features = ["glow", "x11"] }
+libloading = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+thiserror = "2"
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(windows)'.dependencies]
+wmi = { version = "0.18", default-features = false }
+windows = { version = "0.62", features = [
+    "Wdk_System_SystemInformation",
+    "Win32_Foundation",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Graphics_Dxgi",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Performance",
+    "Win32_System_Power",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+] }
+
+[target.'cfg(any(target_arch = "x86_64", target_arch = "x86"))'.dependencies]
+raw-cpuid = "11"
+
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+strip = true

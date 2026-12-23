@@ -1,0 +1,29 @@
+# Hardware Monitor
+
+Identificação, telemetria e diagnóstico de hardware para Windows 10 e 11 x64, em Rust com egui.
+
+Estado atual: **Fase 1 (fundação)**. Veja [o relatório da fase](docs/FASE-1.md), [a arquitetura](docs/ARQUITETURA.md) e [as decisões técnicas](docs/DECISOES.md).
+
+## Usar
+
+Abra `hardware-monitor.exe`. Não precisa instalar nem executar como administrador.
+
+`hardware-monitor.exe --diagnostico relatorio.json` grava o diagnóstico de compatibilidade sem abrir a janela.
+
+Configurações e logs ficam em `%LOCALAPPDATA%\HardwareMonitor\data`. Nada é enviado pela rede.
+
+## Compilar
+
+No Windows, com [Rust](https://rustup.rs) 1.95 ou mais novo e as Build Tools do Visual Studio (carga de trabalho C++):
+
+```
+cargo run              # desenvolvimento
+cargo test
+cargo build --release  # gera target\release\hardware-monitor.exe
+```
+
+No Linux, `./check.sh` roda formatação, clippy para Linux e Windows e os testes. Requer `gcc-mingw-w64-x86-64` e `rustup target add x86_64-pc-windows-gnu`.
+
+## Licenças de terceiros
+
+As fontes IBM Plex Sans e JetBrains Mono usam a SIL Open Font License; os textos estão em `assets/fonts`.
