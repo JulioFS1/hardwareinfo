@@ -48,6 +48,7 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
             verdict(ui, state, &drive);
             volumes(ui, state, &drive);
             ui.add_space(4.0);
+            ui.spacing_mut().item_spacing.x = 28.0;
             ui.columns_const(|[left, right]| {
                 properties(left, state, &drive, IDENTITY, false);
                 properties(right, state, &drive, HEALTH, false);

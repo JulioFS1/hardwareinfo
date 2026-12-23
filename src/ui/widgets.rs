@@ -234,9 +234,9 @@ fn property(ui: &mut Ui, label: &str, sample: Option<&MetricSample>, show_source
         if response.clicked() {
             ui.ctx().copy_text(value);
         }
-        response.on_hover_text("Clique para copiar");
+        response.on_hover_text_at_pointer("Clique para copiar");
     } else if let Some(Outcome::Missing { detail, .. }) = sample.map(MetricSample::outcome) {
-        response.on_hover_text(detail);
+        response.on_hover_text_at_pointer(detail);
     }
 }
 

@@ -17,9 +17,9 @@ ui -> app -> monitoring -> collectors -> platform -> core
 
 ## Fluxo de dados
 
-1. O agendador cria uma thread por coletor e chama `detect`, `inventory` (uma vez) e `sample` (a cada intervalo).
+1. O agendador cria uma thread por coletor e chama `detect`, `inventory` (uma vez) e `sample` (a cada intervalo). Coletores sem intervalo terminam depois do inventário.
 2. Os resultados seguem por um canal até `AppState::poll`, chamado a cada quadro. A interface nunca espera por hardware.
-3. `MetricStore` guarda a última leitura e o histórico dentro do período configurado.
+3. `MetricStore` guarda a última leitura e o histórico dentro do período configurado. Cada `sample` traz o conjunto completo do coletor; o que deixa de vir, como um disco removido, sai da exibição.
 
 ## Garantias
 
@@ -27,6 +27,8 @@ ui -> app -> monitoring -> collectors -> platform -> core
 - **Falhas são isoladas.** Um pânico encerra só a thread do coletor. Um erro aumenta a espera entre tentativas até 30 s e a recuperação é automática.
 - **Dado antigo é identificado.** Após três intervalos sem atualização, a leitura aparece como "Dado antigo". Pausas e falhas interrompem a linha do gráfico.
 - **Encerramento limitado.** O aplicativo espera no máximo 2 s pelas threads.
+
+- **Números de série são sensíveis.** `Metric::is_sensitive` os mantém fora do diagnóstico, e a interface só os mostra após um clique.
 
 ## Adicionar um coletor
 
