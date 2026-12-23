@@ -4,8 +4,12 @@
 //! agendador e devolve leituras normalizadas.
 
 mod app_usage;
+mod batch;
 mod cpu;
+mod gpu;
 mod memory;
+mod motherboard;
+mod storage;
 mod system;
 
 use std::time::Duration;
@@ -21,7 +25,20 @@ pub struct CollectorInfo {
     pub name: &'static str,
     /// Menor intervalo que a fonte suporta sem perder precisão.
     pub min_interval: Duration,
-    pub default_interval: Duration,
+    /// `None` para coletores que só têm inventário.
+    pub default_interval: Option<Duration>,
+}
+
+impl CollectorInfo {
+    /// Coletor de dados que não mudam durante a execução.
+    const fn fixed(id: &'static str, name: &'static str) -> Self {
+        Self {
+            id,
+            name,
+            min_interval: Duration::from_secs(1),
+            default_interval: None,
+        }
+    }
 }
 
 /// Fonte de leituras de um componente.
@@ -41,8 +58,11 @@ pub trait Collector: Send {
         Ok(Vec::new())
     }
 
-    /// Dados dinâmicos. Consultado a cada intervalo.
-    fn sample(&mut self) -> SampleResult;
+    /// Dados dinâmicos. Consultado a cada intervalo, se houver um. Deve devolver
+    /// sempre o conjunto completo: o que não vier deixa de ser exibido.
+    fn sample(&mut self) -> SampleResult {
+        Ok(Vec::new())
+    }
 }
 
 pub fn all() -> Vec<Box<dyn Collector>> {
@@ -50,6 +70,9 @@ pub fn all() -> Vec<Box<dyn Collector>> {
         Box::new(system::SystemCollector),
         Box::new(cpu::CpuCollector::default()),
         Box::new(memory::MemoryCollector::default()),
+        Box::new(gpu::GpuCollector),
+        Box::new(motherboard::MotherboardCollector),
+        Box::new(storage::StorageCollector),
         Box::new(app_usage::AppUsageCollector::default()),
     ]
 }
@@ -57,6 +80,10 @@ pub fn all() -> Vec<Box<dyn Collector>> {
 /// Converte o erro da `sysinfo` para o modelo comum.
 fn os_error(error: impl std::fmt::Display) -> CollectorError {
     CollectorError::Query(error.to_string())
+}
+
+fn smbios_error() -> CollectorError {
+    CollectorError::Query("tabela SMBIOS malformada".into())
 }
 
 fn not_started() -> CollectorError {

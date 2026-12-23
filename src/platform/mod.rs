@@ -1,14 +1,29 @@
 //! Acesso específico de cada sistema operacional.
 //!
-//! Todo código `unsafe` do projeto fica restrito a este módulo.
+//! Todo código `unsafe` do projeto fica restrito a este módulo. As funções
+//! abaixo são a única porta de entrada para as outras camadas.
 
 mod common;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(not(windows))]
+mod unsupported;
 #[cfg(windows)]
 mod windows;
 
-use crate::core::{compat::Probe, error::CollectorError};
+#[cfg(target_os = "linux")]
+use linux as cpu_source;
+#[cfg(not(windows))]
+use unsupported as inventory;
+#[cfg(not(any(windows, target_os = "linux")))]
+use unsupported as cpu_source;
+#[cfg(windows)]
+use windows::{self as cpu_source, self as inventory};
+
+use crate::core::{
+    compat::Probe,
+    hardware::{CpuTopology, DriveInfo, Field, GpuInfo},
+};
 
 /// Tempo acumulado de um processador lógico desde a inicialização. A unidade
 /// depende da plataforma, mas é a mesma nos dois campos.
@@ -18,16 +33,18 @@ pub struct CpuTimes {
     pub total: u64,
 }
 
-/// Tempos de cada processador lógico, na ordem do sistema.
-pub fn cpu_times() -> Result<Vec<CpuTimes>, CollectorError> {
-    #[cfg(windows)]
-    return windows::cpu_times();
-    #[cfg(target_os = "linux")]
-    return linux::cpu_times();
-    #[cfg(not(any(windows, target_os = "linux")))]
-    Err(CollectorError::Unsupported(
-        "plataforma sem coleta de CPU".into(),
-    ))
+/// Situação do firmware que não consta no SMBIOS.
+pub struct FirmwareState {
+    pub mode: Field<&'static str>,
+    pub secure_boot: Field<bool>,
+    pub tpm: Field<&'static str>,
+    pub chipset: Field<String>,
+}
+
+/// Memória comprometida e seu limite, em bytes.
+pub struct Commit {
+    pub used: u64,
+    pub limit: u64,
 }
 
 /// Verificações de compatibilidade aplicáveis a esta plataforma.
@@ -38,4 +55,43 @@ pub fn probes() -> Vec<Probe> {
     #[cfg(target_os = "linux")]
     probes.extend(linux::probes());
     probes
+}
+
+/// Tempos de cada processador lógico, na ordem do sistema.
+pub fn cpu_times() -> Field<Vec<CpuTimes>> {
+    cpu_source::cpu_times()
+}
+
+pub fn cpu_topology() -> Field<CpuTopology> {
+    inventory::cpu_topology()
+}
+
+pub fn cpu_microcode() -> Field<u32> {
+    inventory::cpu_microcode()
+}
+
+/// Clock nominal, em MHz, segundo o sistema operacional.
+pub fn cpu_nominal_mhz() -> Field<u32> {
+    inventory::cpu_nominal_mhz()
+}
+
+pub fn memory_commit() -> Field<Commit> {
+    inventory::memory_commit()
+}
+
+/// Tabela SMBIOS com o cabeçalho esperado por `RawSmbios::parse`.
+pub fn smbios() -> Field<Vec<u8>> {
+    inventory::smbios()
+}
+
+pub fn firmware_state() -> FirmwareState {
+    inventory::firmware_state()
+}
+
+pub fn gpus() -> Field<Vec<GpuInfo>> {
+    inventory::gpus()
+}
+
+pub fn drives() -> Field<Vec<DriveInfo>> {
+    inventory::drives()
 }

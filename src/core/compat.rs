@@ -2,6 +2,8 @@
 //!
 //! O objetivo é separar "esta máquina não oferece isso" de "algo falhou".
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
@@ -101,6 +103,8 @@ pub struct CompatReport {
     pub os: String,
     pub cpu: String,
     pub probes: Vec<ProbeEntry>,
+    /// Leituras por componente, já formatadas.
+    pub inventory: BTreeMap<String, BTreeMap<&'static str, String>>,
 }
 
 #[derive(Debug, Clone, Serialize)]

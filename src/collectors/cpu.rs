@@ -7,13 +7,15 @@ use std::time::Duration;
 
 use sysinfo::System;
 
-use super::{Collector, CollectorInfo, SampleResult, os_error};
+use super::{Collector, CollectorInfo, SampleResult, batch::Batch, os_error};
 use crate::{
     core::{
         error::CollectorError,
+        hardware::{self, provided},
         metrics::{DeviceId, MetricSample, Origin, Source, Unit, metric},
+        smbios::{RawSmbios, kind},
     },
-    platform::{CpuTimes, cpu_times},
+    platform::{self, CpuTimes, cpu_times},
 };
 
 /// Espera antes da primeira utilização, que exige duas leituras.
@@ -45,7 +47,7 @@ impl Collector for CpuCollector {
             id: "cpu",
             name: "Processador",
             min_interval: Duration::from_secs(1),
-            default_interval: Duration::from_secs(1),
+            default_interval: Some(Duration::from_secs(1)),
         }
     }
 
@@ -78,6 +80,7 @@ impl Collector for CpuCollector {
             System::physical_core_count().map_err(os_error),
         ));
         samples.push(count(metric::CPU_THREADS, Ok(threads)));
+        samples.extend(platform_inventory());
         Ok(samples)
     }
 
@@ -109,6 +112,83 @@ impl Collector for CpuCollector {
     }
 }
 
+/// Dados que vêm do sistema operacional e do firmware.
+fn platform_inventory() -> Vec<MetricSample> {
+    let mut out = Batch::new(DeviceId::CPU, Source::Smbios);
+    out.text(metric::CPU_SOCKET, socket())
+        .from(Source::Registry, Origin::Detected)
+        .text(
+            metric::CPU_MICROCODE,
+            platform::cpu_microcode().map(|r| format!("0x{r:X}")),
+        );
+
+    let topology = platform::cpu_topology();
+    let topology = topology.as_ref().map_err(Clone::clone);
+    let cache = |bytes: u64| provided((bytes > 0).then_some(bytes));
+    out.from(Source::OperatingSystem, Origin::Detected);
+    // Em processadores com núcleos iguais, estas linhas não se aplicam.
+    if let Ok(Some((performance, efficiency))) = topology.clone().map(|t| t.hybrid) {
+        out.number(metric::CPU_P_CORES, Unit::Count, Ok(performance as f64))
+            .number(metric::CPU_E_CORES, Unit::Count, Ok(efficiency as f64));
+    }
+    out.bytes(
+        metric::CPU_L1D,
+        topology.clone().and_then(|t| cache(t.l1_data)),
+    )
+    .bytes(
+        metric::CPU_L1I,
+        topology.clone().and_then(|t| cache(t.l1_instruction)),
+    )
+    .bytes(metric::CPU_L2, topology.clone().and_then(|t| cache(t.l2)))
+    .bytes(metric::CPU_L3, topology.and_then(|t| cache(t.l3)));
+
+    let (base, max, bus) = advertised_clocks();
+    match base {
+        Some(mhz) => out.from(Source::Cpuid, Origin::Advertised).number(
+            metric::CPU_BASE_CLOCK,
+            Unit::Megahertz,
+            Ok(mhz),
+        ),
+        None => out.from(Source::Registry, Origin::Detected).number(
+            metric::CPU_BASE_CLOCK,
+            Unit::Megahertz,
+            platform::cpu_nominal_mhz(),
+        ),
+    };
+    out.from(Source::Cpuid, Origin::Advertised)
+        .number(metric::CPU_MAX_CLOCK, Unit::Megahertz, provided(max))
+        .number(metric::CPU_BUS_CLOCK, Unit::Megahertz, provided(bus));
+    out.finish()
+}
+
+fn socket() -> hardware::Field<String> {
+    let raw = platform::smbios()?;
+    let table = RawSmbios::parse(&raw).ok_or_else(super::smbios_error)?;
+    let cpu = provided(table.first(kind::PROCESSOR))?;
+    let known = cpu.byte(0x19).and_then(hardware::cpu_socket);
+    provided(known.map(str::to_owned).or_else(|| cpu.text(0x04)))
+}
+
+/// Clocks base, máximo e de barramento anunciados pelo processador, em MHz.
+/// Só a Intel preenche esta folha do CPUID.
+#[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+fn advertised_clocks() -> (Option<u16>, Option<u16>, Option<u16>) {
+    let info = raw_cpuid::CpuId::new().get_processor_frequency_info();
+    let field = |get: fn(&raw_cpuid::ProcessorFrequencyInfo) -> u16| {
+        info.as_ref().map(get).filter(|mhz| *mhz > 0)
+    };
+    (
+        field(|i| i.processor_base_frequency()),
+        field(|i| i.processor_max_frequency()),
+        field(|i| i.bus_frequency()),
+    )
+}
+
+#[cfg(not(any(target_arch = "x86_64", target_arch = "x86")))]
+fn advertised_clocks() -> (Option<u16>, Option<u16>, Option<u16>) {
+    (None, None, None)
+}
+
 #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
 fn cpuid_inventory() -> Vec<MetricSample> {
     use crate::core::metrics::{Metric, Value};
@@ -129,7 +209,14 @@ fn cpuid_inventory() -> Vec<MetricSample> {
     let vendor = cpuid.get_vendor_info();
     let info = cpuid.get_feature_info();
     let number = |n: u8| Value::Number(f64::from(n));
-    vec![
+    let codename = vendor
+        .as_ref()
+        .zip(info.as_ref())
+        .and_then(|(v, i)| hardware::cpu_codename(v.as_str(), i.family_id(), i.model_id()));
+    let mut codename_sample = Batch::new(DeviceId::CPU, Source::BuiltIn);
+    codename_sample.optional(metric::CPU_CODENAME, codename);
+    let mut samples = codename_sample.finish();
+    samples.extend([
         field(
             metric::CPU_BRAND,
             Unit::None,
@@ -165,7 +252,8 @@ fn cpuid_inventory() -> Vec<MetricSample> {
             Unit::None,
             info.as_ref().map(|i| virtualization(&cpuid, i).into()),
         ),
-    ]
+    ]);
+    samples
 }
 
 #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]

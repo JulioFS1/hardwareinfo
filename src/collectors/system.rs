@@ -26,7 +26,7 @@ impl Collector for SystemCollector {
             id: "system",
             name: "Sistema",
             min_interval: Duration::from_secs(1),
-            default_interval: Duration::from_secs(5),
+            default_interval: Some(Duration::from_secs(5)),
         }
     }
 

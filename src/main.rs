@@ -11,7 +11,6 @@ use std::{
 
 use hardware_monitor::{
     app::{logging, state::AppState},
-    core::metrics::{DeviceId, metric},
     ui,
 };
 
@@ -41,14 +40,10 @@ fn main() -> ExitCode {
 /// a janela, útil quando a interface não inicia.
 fn export_diagnostics(path: &Path) -> Result<(), String> {
     let mut state = AppState::new(Arc::new(|| {}));
-    // O nome do processador vem de um coletor; se ele falhar, o relatório sai
-    // mesmo assim.
-    let deadline = Instant::now() + Duration::from_secs(3);
-    let identified = |state: &AppState| {
-        let brand = state.text(&DeviceId::CPU, metric::CPU_BRAND);
-        brand.is_some() || Instant::now() >= deadline
-    };
-    while !state.probes.is_done() || !identified(&state) {
+    // Um coletor travado não impede o relatório de sair.
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let ready = |state: &AppState| state.collected() || Instant::now() >= deadline;
+    while !state.probes.is_done() || !ready(&state) {
         thread::sleep(Duration::from_millis(50));
         state.poll();
     }

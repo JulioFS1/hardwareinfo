@@ -1,19 +1,28 @@
-//! Verificações de compatibilidade do Windows.
+//! Coleta e verificações de compatibilidade do Windows.
 //!
 //! Tudo aqui é somente leitura e funciona sem elevação; quando a elevação
 //! faria diferença, o resultado diz isso.
 
 mod cpu;
+mod devnode;
 mod firmware;
 mod gpu;
 mod perf;
+mod registry;
 mod storage;
 mod system;
 mod wmi_probe;
 
-pub use cpu::cpu_times;
+pub use cpu::{cpu_microcode, cpu_nominal_mhz, cpu_times, cpu_topology};
+pub use firmware::{firmware_state, smbios};
+pub use gpu::gpus;
+pub use storage::drives;
+pub use system::memory_commit;
 
-use crate::core::compat::{Probe, ProbeId, ProbeResult};
+use crate::core::{
+    compat::{Probe, ProbeId, ProbeResult},
+    error::CollectorError,
+};
 
 pub fn probes() -> Vec<Probe> {
     let probe = |id, name, purpose, run| Probe {
@@ -33,7 +42,7 @@ pub fn probes() -> Vec<Probe> {
             ProbeId::Smbios,
             "SMBIOS",
             "Placa-mãe, BIOS e módulos de memória",
-            firmware::smbios,
+            firmware::smbios_probe,
         ),
         probe(
             ProbeId::Acpi,
@@ -126,10 +135,37 @@ fn board_sensors() -> ProbeResult {
 }
 
 /// Mensagem do Windows com o código, que às vezes é tudo o que existe.
-fn failure(error: &windows::core::Error) -> ProbeResult {
+fn describe(error: &windows::core::Error) -> String {
     let code = error.code().0.cast_unsigned();
     let message = error.message();
-    ProbeResult::error(format!("{message} (0x{code:08X})").trim_start().to_owned())
+    format!("{message} (0x{code:08X})").trim_start().to_owned()
+}
+
+fn failure(error: &windows::core::Error) -> ProbeResult {
+    ProbeResult::error(describe(error))
+}
+
+fn collector_error(error: &windows::core::Error) -> CollectorError {
+    let detail = describe(error);
+    match error.code().0.cast_unsigned() {
+        // ERROR_ACCESS_DENIED
+        0x8007_0005 => CollectorError::PermissionDenied(detail),
+        // FILE_NOT_FOUND, INVALID_FUNCTION, NOT_SUPPORTED e INVALID_PARAMETER,
+        // usados por drivers e chaves que não oferecem o dado.
+        0x8007_0002 | 0x8007_0001 | 0x8007_0032 | 0x8007_0057 => {
+            CollectorError::Unsupported(detail)
+        }
+        _ => CollectorError::Query(detail),
+    }
+}
+
+/// Lê uma estrutura do início do buffer, se ele a contiver inteira.
+///
+/// SAFETY: `T` deve aceitar qualquer padrão de bits vindo do Windows.
+unsafe fn read<T: Copy>(buffer: &[u8]) -> Option<T> {
+    // SAFETY: o tamanho foi conferido e a leitura não exige alinhamento.
+    (buffer.len() >= size_of::<T>())
+        .then(|| unsafe { buffer.as_ptr().cast::<T>().read_unaligned() })
 }
 
 /// Texto UTF-16 terminado em zero.

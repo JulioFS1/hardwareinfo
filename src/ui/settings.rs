@@ -33,8 +33,10 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
             choices(ui, "historico", &mut settings.history_minutes, options);
         });
         for (info, _) in state.collectors() {
+            let Some(before) = state.interval(info).map(|i| i.as_secs()) else {
+                continue;
+            };
             row(ui, &format!("Intervalo: {}", info.name), |ui| {
-                let before = state.interval(info).as_secs();
                 let mut seconds = before;
                 let minimum = info.min_interval.as_secs();
                 let options = INTERVAL_CHOICES

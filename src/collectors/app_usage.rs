@@ -29,7 +29,7 @@ impl Collector for AppUsageCollector {
             id: "app",
             name: "Consumo do aplicativo",
             min_interval: Duration::from_secs(1),
-            default_interval: Duration::from_secs(2),
+            default_interval: Some(Duration::from_secs(2)),
         }
     }
 

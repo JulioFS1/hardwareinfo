@@ -74,8 +74,18 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
             );
             let cpu = [("Processador", metric::CPU_BRAND)];
             properties(ui, state, &DeviceId::CPU, &cpu, false);
+            let board = [("Placa-mãe", metric::BOARD_MODEL)];
+            properties(ui, state, &DeviceId::BOARD, &board, false);
             let memory = [("Memória total", metric::MEM_TOTAL)];
             properties(ui, state, &DeviceId::MEMORY, &memory, false);
+            for gpu in state.store.devices("gpu") {
+                let name = [("Placa de vídeo", metric::GPU_NAME)];
+                properties(ui, state, &gpu, &name, false);
+            }
+            for drive in state.store.devices("storage") {
+                let model = [("Disco", metric::DRIVE_MODEL)];
+                properties(ui, state, &drive, &model, false);
+            }
         });
         panel(right, "Coletores", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;

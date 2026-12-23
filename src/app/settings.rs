@@ -9,7 +9,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub const INTERVAL_CHOICES: [u64; 5] = [1, 2, 5, 10, 30];
+pub const INTERVAL_CHOICES: [u64; 6] = [1, 2, 5, 10, 30, 60];
 pub const HISTORY_CHOICES: [u32; 4] = [5, 15, 30, 60];
 pub const SCALE_CHOICES: [f32; 5] = [0.9, 1.0, 1.1, 1.25, 1.5];
 

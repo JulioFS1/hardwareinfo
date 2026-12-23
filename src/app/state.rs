@@ -1,6 +1,11 @@
 //! Estado central: recebe os eventos da coleta e atende à interface.
 
-use std::{collections::HashMap, fs, io, path::PathBuf, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap},
+    fs, io,
+    path::PathBuf,
+    time::Duration,
+};
 
 use chrono::{Local, TimeDelta, Utc};
 
@@ -13,7 +18,7 @@ use crate::{
     collectors::{self, CollectorInfo},
     core::{
         compat::CompatReport,
-        metrics::{DeviceId, Metric, MetricSample, SampleStatus, metric},
+        metrics::{DeviceId, Metric, MetricSample, Outcome, SampleStatus, metric},
     },
     monitoring::{
         history::{MetricStore, effective_status},
@@ -74,9 +79,7 @@ impl AppState {
                         .into_iter()
                         .for_each(|s| self.store.insert_inventory(s));
                 }
-                Event::Samples(samples) => {
-                    samples.into_iter().for_each(|s| self.store.push(s));
-                }
+                Event::Samples(id, samples) => self.store.apply(id, samples),
             }
         }
         self.probes.poll();
@@ -88,18 +91,21 @@ impl AppState {
             .map(|info| (*info, self.health.get(info.id).unwrap_or(&Health::Starting)))
     }
 
-    pub fn interval(&self, info: CollectorInfo) -> Duration {
+    /// Intervalo de coleta, ou `None` para coletores só de inventário.
+    pub fn interval(&self, info: CollectorInfo) -> Option<Duration> {
+        let default = info.default_interval?;
         let chosen = self.settings.intervals.get(info.id);
-        chosen
-            .map_or(info.default_interval, |s| Duration::from_secs(*s))
-            .max(info.min_interval)
+        let interval = chosen.map_or(default, |s| Duration::from_secs(*s));
+        Some(interval.max(info.min_interval))
     }
 
     /// Estado de uma leitura dinâmica, considerando sua idade.
     pub fn status(&self, collector: &str, sample: &MetricSample) -> SampleStatus {
         let info = self.collectors.iter().find(|info| info.id == collector);
-        let interval = info.map_or(Duration::from_secs(1), |info| self.interval(*info));
-        effective_status(sample, interval, Utc::now())
+        match info.and_then(|info| self.interval(*info)) {
+            Some(interval) => effective_status(sample, interval, Utc::now()),
+            None => sample.status(),
+        }
     }
 
     pub fn text(&self, device: &DeviceId, name: Metric) -> Option<String> {
@@ -127,7 +133,9 @@ impl AppState {
         self.settings = settings;
         self.store.set_retention(retention(&self.settings));
         for info in &self.collectors {
-            self.monitor.set_interval(info.id, self.interval(*info));
+            if let Some(interval) = self.interval(*info) {
+                self.monitor.set_interval(info.id, interval);
+            }
         }
         let Some(path) = &self.settings_path else {
             return;
@@ -143,10 +151,40 @@ impl AppState {
             let missing = || "não identificado".into();
             self.text(&device, name).unwrap_or_else(missing)
         };
-        self.probes.report(
-            text(DeviceId::SYSTEM, metric::OS_NAME),
-            text(DeviceId::CPU, metric::CPU_BRAND),
-        )
+        CompatReport {
+            app_version: env!("CARGO_PKG_VERSION"),
+            generated_at: Utc::now(),
+            os: text(DeviceId::SYSTEM, metric::OS_NAME),
+            cpu: text(DeviceId::CPU, metric::CPU_BRAND),
+            probes: self.probes.entries(),
+            inventory: self.report_inventory(),
+        }
+    }
+
+    /// Se todos os coletores já responderam, com sucesso ou não.
+    pub fn collected(&self) -> bool {
+        self.collectors()
+            .all(|(_, health)| *health != Health::Starting)
+    }
+
+    /// Leituras em formato curto, sem identificadores nem dados de uso pessoal.
+    fn report_inventory(&self) -> BTreeMap<String, BTreeMap<&'static str, String>> {
+        let mut inventory: BTreeMap<String, BTreeMap<_, _>> = BTreeMap::new();
+        for sample in self.store.snapshot() {
+            // O nome do volume é escolhido pelo usuário.
+            let personal = sample.metric.is_sensitive() || sample.metric == metric::VOLUME_NAME;
+            // A carga de cada thread não identifica nada e ocuparia dezenas de linhas.
+            if personal || sample.device.0.starts_with("cpu0/") {
+                continue;
+            }
+            let value = match sample.outcome() {
+                Outcome::Missing { status, detail } => format!("[{}] {detail}", status.label()),
+                Outcome::Value(_) => format::sample(sample).unwrap_or_default(),
+            };
+            let device = inventory.entry(sample.device.0.to_string()).or_default();
+            device.insert(sample.metric.0, value);
+        }
+        inventory
     }
 
     pub fn save_compat_report(&self) -> io::Result<PathBuf> {

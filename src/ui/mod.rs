@@ -4,11 +4,14 @@ mod charts;
 mod cpu;
 mod dashboard;
 mod diagnostics;
+mod gpu;
 mod icons;
 mod memory;
+mod motherboard;
 mod planned;
 mod settings;
 mod shell;
+mod storage;
 mod system;
 mod theme;
 mod widgets;
@@ -76,6 +79,9 @@ impl eframe::App for HardwareMonitor {
             Page::System => system::show(ui, state),
             Page::Cpu => cpu::show(ui, state),
             Page::Memory => memory::show(ui, state),
+            Page::Gpu => gpu::show(ui, state),
+            Page::Motherboard => motherboard::show(ui, state),
+            Page::Storage => storage::show(ui, state),
             Page::Diagnostics => diagnostics::show(ui, state),
             Page::Settings => settings::show(ui, state),
             page => planned::show(ui, state, page),

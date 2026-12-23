@@ -40,7 +40,8 @@ pub enum Health {
 pub enum Event {
     Health(&'static str, Health),
     Inventory(Vec<MetricSample>),
-    Samples(Vec<MetricSample>),
+    /// Conjunto completo das leituras dinâmicas do coletor.
+    Samples(&'static str, Vec<MetricSample>),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -72,7 +73,8 @@ impl Monitor {
         for collector in collectors {
             let info = collector.info();
             let interval = intervals.get(info.id).copied();
-            let interval = interval.unwrap_or(info.default_interval);
+            // Coletores sem intervalo padrão terminam depois do inventário.
+            let interval = interval.or(info.default_interval).unwrap_or(MAX_BACKOFF);
             let (commands, inbox) = mpsc::channel();
             let runner = Runner {
                 collector,
@@ -171,7 +173,11 @@ impl Runner {
             failures += 1;
             self.wait(backoff(self.interval, failures))?;
         }
-        match self.guard(|c| c.inventory())? {
+        let inventory = self.guard(|c| c.inventory())?;
+        if self.info.default_interval.is_none() {
+            return self.finish_fixed(inventory);
+        }
+        match inventory {
             Ok(samples) if samples.is_empty() => {}
             Ok(samples) => self.send(Event::Inventory(samples))?,
             Err(error) => {
@@ -191,7 +197,7 @@ impl Runner {
                         self.health(Health::Running)?;
                     }
                     failures = 0;
-                    self.send(Event::Samples(samples))?;
+                    self.send(Event::Samples(self.info.id, samples))?;
                 }
                 Err(error) => {
                     failures += 1;
@@ -205,6 +211,21 @@ impl Runner {
             }
             first = false;
             self.wait(backoff(self.interval, failures))?;
+        }
+    }
+
+    /// Encerra um coletor que só tem inventário, deixando o resultado visível.
+    fn finish_fixed(&self, inventory: SampleResult) -> Result<(), Finished> {
+        match inventory {
+            Ok(samples) => {
+                tracing::info!(coletor = self.info.id, "inventário concluído");
+                self.send(Event::Inventory(samples))?;
+                self.health(Health::Running)
+            }
+            Err(error) => {
+                tracing::warn!(coletor = self.info.id, %error, "inventário indisponível");
+                self.health(Health::Stopped(error.to_string()))
+            }
         }
     }
 

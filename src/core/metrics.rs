@@ -14,7 +14,19 @@ use super::error::CollectorError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 pub struct Metric(pub &'static str);
 
-/// Métricas conhecidas nesta fase.
+impl Metric {
+    /// Identificadores que ficam fora das exportações.
+    pub fn is_sensitive(self) -> bool {
+        self.is_serial() || self == metric::HOST_NAME
+    }
+
+    /// Números de série, exibidos só quando o usuário pede.
+    pub fn is_serial(self) -> bool {
+        self.0.ends_with(".serial")
+    }
+}
+
+/// Métricas conhecidas.
 pub mod metric {
     use super::Metric;
 
@@ -42,6 +54,105 @@ pub mod metric {
 
     pub const APP_CPU: Metric = Metric("app.cpu");
     pub const APP_MEMORY: Metric = Metric("app.memory");
+
+    pub const SYSTEM_VENDOR: Metric = Metric("system.vendor");
+    pub const SYSTEM_MODEL: Metric = Metric("system.model");
+
+    pub const CPU_CODENAME: Metric = Metric("cpu.codename");
+    pub const CPU_SOCKET: Metric = Metric("cpu.socket");
+    pub const CPU_MICROCODE: Metric = Metric("cpu.microcode");
+    pub const CPU_P_CORES: Metric = Metric("cpu.p_cores");
+    pub const CPU_E_CORES: Metric = Metric("cpu.e_cores");
+    pub const CPU_BASE_CLOCK: Metric = Metric("cpu.clock.base");
+    pub const CPU_MAX_CLOCK: Metric = Metric("cpu.clock.max");
+    pub const CPU_BUS_CLOCK: Metric = Metric("cpu.clock.bus");
+    pub const CPU_L1D: Metric = Metric("cpu.cache.l1d");
+    pub const CPU_L1I: Metric = Metric("cpu.cache.l1i");
+    pub const CPU_L2: Metric = Metric("cpu.cache.l2");
+    pub const CPU_L3: Metric = Metric("cpu.cache.l3");
+
+    pub const MEM_COMMITTED: Metric = Metric("memory.committed");
+    pub const MEM_COMMIT_LIMIT: Metric = Metric("memory.commit_limit");
+    pub const MEM_INSTALLED: Metric = Metric("memory.installed");
+    pub const MEM_RESERVED: Metric = Metric("memory.reserved");
+    pub const MEM_SLOTS: Metric = Metric("memory.slots");
+    pub const MEM_SLOTS_USED: Metric = Metric("memory.slots_used");
+    pub const MEM_ECC: Metric = Metric("memory.ecc");
+    pub const MEM_TIMINGS: Metric = Metric("memory.timings");
+
+    pub const MODULE_LOCATOR: Metric = Metric("memory.module.locator");
+    pub const MODULE_BANK: Metric = Metric("memory.module.bank");
+    pub const MODULE_SIZE: Metric = Metric("memory.module.size");
+    pub const MODULE_GENERATION: Metric = Metric("memory.module.generation");
+    pub const MODULE_FORM: Metric = Metric("memory.module.form_factor");
+    pub const MODULE_VENDOR: Metric = Metric("memory.module.vendor");
+    pub const MODULE_PART: Metric = Metric("memory.module.part_number");
+    pub const MODULE_SERIAL: Metric = Metric("memory.module.serial");
+    pub const MODULE_SPEED: Metric = Metric("memory.module.speed.rated");
+    pub const MODULE_CONFIGURED: Metric = Metric("memory.module.speed.configured");
+    pub const MODULE_BANDWIDTH: Metric = Metric("memory.module.bandwidth");
+    pub const MODULE_VOLTAGE: Metric = Metric("memory.module.voltage");
+    pub const MODULE_RANKS: Metric = Metric("memory.module.ranks");
+    pub const MODULE_BUFFER: Metric = Metric("memory.module.buffer");
+
+    pub const GPU_NAME: Metric = Metric("gpu.name");
+    pub const GPU_VENDOR: Metric = Metric("gpu.vendor");
+    pub const GPU_BOARD_VENDOR: Metric = Metric("gpu.board_vendor");
+    pub const GPU_PCI_ID: Metric = Metric("gpu.pci_id");
+    pub const GPU_SUBSYSTEM: Metric = Metric("gpu.subsystem_id");
+    pub const GPU_REVISION: Metric = Metric("gpu.revision");
+    pub const GPU_LOCATION: Metric = Metric("gpu.location");
+    pub const GPU_DRIVER: Metric = Metric("gpu.driver.version");
+    pub const GPU_DRIVER_DATE: Metric = Metric("gpu.driver.date");
+    pub const GPU_LINK: Metric = Metric("gpu.link.current");
+    pub const GPU_LINK_MAX: Metric = Metric("gpu.link.max");
+    pub const GPU_DEDICATED: Metric = Metric("gpu.memory.dedicated");
+    pub const GPU_SHARED: Metric = Metric("gpu.memory.shared");
+    pub const GPU_ARCHITECTURE: Metric = Metric("gpu.architecture");
+    pub const GPU_VBIOS: Metric = Metric("gpu.vbios");
+    pub const GPU_CORES: Metric = Metric("gpu.cores");
+    pub const GPU_BUS_WIDTH: Metric = Metric("gpu.memory.bus_width");
+    pub const GPU_MAX_CORE: Metric = Metric("gpu.clock.core.max");
+    pub const GPU_MAX_MEMORY: Metric = Metric("gpu.clock.memory.max");
+    pub const GPU_REBAR: Metric = Metric("gpu.resizable_bar");
+
+    pub const BOARD_VENDOR: Metric = Metric("board.vendor");
+    pub const BOARD_MODEL: Metric = Metric("board.model");
+    pub const BOARD_REVISION: Metric = Metric("board.revision");
+    pub const BOARD_SERIAL: Metric = Metric("board.serial");
+    pub const BOARD_CHIPSET: Metric = Metric("board.chipset");
+    pub const BOARD_SLOTS: Metric = Metric("board.slots");
+    pub const BIOS_VENDOR: Metric = Metric("bios.vendor");
+    pub const BIOS_VERSION: Metric = Metric("bios.version");
+    pub const BIOS_DATE: Metric = Metric("bios.date");
+    pub const BIOS_SMBIOS: Metric = Metric("bios.smbios_version");
+    pub const BIOS_MODE: Metric = Metric("bios.mode");
+    pub const BIOS_SECURE_BOOT: Metric = Metric("bios.secure_boot");
+    pub const BIOS_TPM: Metric = Metric("bios.tpm");
+
+    pub const DRIVE_MODEL: Metric = Metric("storage.model");
+    pub const DRIVE_VENDOR: Metric = Metric("storage.vendor");
+    pub const DRIVE_FIRMWARE: Metric = Metric("storage.firmware");
+    pub const DRIVE_SERIAL: Metric = Metric("storage.serial");
+    pub const DRIVE_BUS: Metric = Metric("storage.bus");
+    pub const DRIVE_KIND: Metric = Metric("storage.kind");
+    pub const DRIVE_SIZE: Metric = Metric("storage.size");
+    pub const DRIVE_HEALTH: Metric = Metric("storage.health");
+    pub const DRIVE_TEMPERATURE: Metric = Metric("storage.temperature");
+    pub const DRIVE_USED: Metric = Metric("storage.percentage_used");
+    pub const DRIVE_SPARE: Metric = Metric("storage.available_spare");
+    pub const DRIVE_READ: Metric = Metric("storage.total_read");
+    pub const DRIVE_WRITTEN: Metric = Metric("storage.total_written");
+    pub const DRIVE_HOURS: Metric = Metric("storage.power_on_hours");
+    pub const DRIVE_CYCLES: Metric = Metric("storage.power_cycles");
+    pub const DRIVE_UNSAFE: Metric = Metric("storage.unsafe_shutdowns");
+    pub const DRIVE_ERRORS: Metric = Metric("storage.media_errors");
+
+    pub const VOLUME_NAME: Metric = Metric("storage.volume.name");
+    pub const VOLUME_FS: Metric = Metric("storage.volume.file_system");
+    pub const VOLUME_TOTAL: Metric = Metric("storage.volume.total");
+    pub const VOLUME_FREE: Metric = Metric("storage.volume.free");
+    pub const VOLUME_USAGE: Metric = Metric("storage.volume.usage");
 }
 
 /// Componente ao qual a leitura pertence, por exemplo `cpu0/thread3`.
@@ -53,6 +164,18 @@ impl DeviceId {
     pub const CPU: Self = Self(Cow::Borrowed("cpu0"));
     pub const MEMORY: Self = Self(Cow::Borrowed("memory"));
     pub const APP: Self = Self(Cow::Borrowed("app"));
+
+    pub const BOARD: Self = Self(Cow::Borrowed("board"));
+
+    /// Componente numerado, como `gpu0`.
+    pub fn numbered(prefix: &str, index: impl std::fmt::Display) -> Self {
+        Self(Cow::Owned(format!("{prefix}{index}")))
+    }
+
+    /// Parte de um componente, como `storage0/C`.
+    pub fn child(&self, name: impl std::fmt::Display) -> Self {
+        Self(Cow::Owned(format!("{}/{name}", self.0)))
+    }
 
     pub fn cpu_thread(index: usize) -> Self {
         Self(Cow::Owned(format!("cpu0/thread{index}")))
@@ -72,6 +195,11 @@ pub enum Unit {
     Volt,
     Watt,
     Rpm,
+    /// Milhões de transferências por segundo.
+    MegatransfersPerSecond,
+    BytesPerSecond,
+    Hours,
+    Bits,
 }
 
 /// De onde o valor veio.
@@ -81,6 +209,16 @@ pub enum Source {
     /// APIs do sistema operacional, diretas ou pela biblioteca `sysinfo`.
     OperatingSystem,
     Cpuid,
+    Smbios,
+    Registry,
+    /// Propriedades de dispositivos do Windows.
+    DeviceManager,
+    Dxgi,
+    Nvml,
+    /// Consultas diretas ao driver do disco.
+    StorageDriver,
+    /// Tabelas de nomes embutidas no aplicativo.
+    BuiltIn,
 }
 
 impl Source {
@@ -88,6 +226,13 @@ impl Source {
         match self {
             Self::OperatingSystem => "Sistema operacional",
             Self::Cpuid => "CPUID",
+            Self::Smbios => "SMBIOS",
+            Self::Registry => "Registro do Windows",
+            Self::DeviceManager => "Driver do dispositivo",
+            Self::Dxgi => "DXGI",
+            Self::Nvml => "NVIDIA NVML",
+            Self::StorageDriver => "Driver do disco",
+            Self::BuiltIn => "Tabela interna",
         }
     }
 }

@@ -29,7 +29,10 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
         for (info, current) in state.collectors() {
             let (level, label, detail) = health(current);
             let detail = if detail.is_empty() {
-                format!("a cada {} s", state.interval(info).as_secs())
+                let interval = state.interval(info);
+                interval.map_or("uma vez, ao abrir".into(), |i| {
+                    format!("a cada {} s", i.as_secs())
+                })
             } else {
                 detail
             };
@@ -66,7 +69,7 @@ fn actions(ui: &mut Ui, state: &mut AppState) {
                 state.restart_probes();
             }
         });
-        let note = "O diagnóstico não inclui nome do computador nem números de série.";
+        let note = "Inclui os componentes detectados, sem nome do computador nem números de série.";
         ui.label(RichText::new(note).small().color(palette(ui).muted));
     });
 }

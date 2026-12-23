@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     app::{format, state::AppState},
-    core::metrics::{DeviceId, SampleStatus, Unit, metric},
+    core::metrics::{DeviceId, Metric, SampleStatus, Unit, metric},
 };
 
 pub fn show(ui: &mut Ui, state: &mut AppState) {
@@ -22,25 +22,65 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
         metric::CPU_USAGE,
     );
     panel(ui, "Carga por thread", |ui| threads(ui, state));
-    panel(ui, "Identificação", |ui| {
-        properties(
-            ui,
-            state,
-            &DeviceId::CPU,
-            &[
-                ("Modelo", metric::CPU_BRAND),
-                ("Fabricante", metric::CPU_VENDOR),
-                ("Família", metric::CPU_FAMILY),
-                ("Modelo (CPUID)", metric::CPU_MODEL),
-                ("Stepping", metric::CPU_STEPPING),
-                ("Núcleos físicos", metric::CPU_CORES),
-                ("Threads", metric::CPU_THREADS),
-                ("Virtualização", metric::CPU_VIRTUALIZATION),
-                ("Instruções", metric::CPU_FEATURES),
-            ],
-            true,
-        );
-    });
+    for (title, rows) in SECTIONS {
+        panel(ui, title, |ui| {
+            properties(ui, state, &DeviceId::CPU, rows, true);
+            if *title == CORES {
+                hybrid(ui, state);
+            }
+        });
+    }
+}
+
+const CORES: &str = "Núcleos e clocks";
+
+const SECTIONS: &[(&str, &[(&str, Metric)])] = &[
+    (
+        "Identificação",
+        &[
+            ("Modelo", metric::CPU_BRAND),
+            ("Fabricante", metric::CPU_VENDOR),
+            ("Codinome", metric::CPU_CODENAME),
+            ("Soquete", metric::CPU_SOCKET),
+            ("Família", metric::CPU_FAMILY),
+            ("Modelo (CPUID)", metric::CPU_MODEL),
+            ("Stepping", metric::CPU_STEPPING),
+            ("Microcódigo", metric::CPU_MICROCODE),
+            ("Virtualização", metric::CPU_VIRTUALIZATION),
+            ("Instruções", metric::CPU_FEATURES),
+        ],
+    ),
+    (
+        CORES,
+        &[
+            ("Clock base", metric::CPU_BASE_CLOCK),
+            ("Clock máximo", metric::CPU_MAX_CLOCK),
+            ("Clock do barramento", metric::CPU_BUS_CLOCK),
+            ("Núcleos físicos", metric::CPU_CORES),
+            ("Threads", metric::CPU_THREADS),
+        ],
+    ),
+    (
+        "Cache, somando todos os núcleos",
+        &[
+            ("L1 de dados", metric::CPU_L1D),
+            ("L1 de instruções", metric::CPU_L1I),
+            ("L2", metric::CPU_L2),
+            ("L3", metric::CPU_L3),
+        ],
+    ),
+];
+
+/// Só existe em processadores com dois tipos de núcleo.
+fn hybrid(ui: &mut Ui, state: &AppState) {
+    let cpu = DeviceId::CPU;
+    if state.store.latest(&cpu, metric::CPU_P_CORES).is_some() {
+        let rows = [
+            ("Núcleos de desempenho", metric::CPU_P_CORES),
+            ("Núcleos de eficiência", metric::CPU_E_CORES),
+        ];
+        properties(ui, state, &cpu, &rows, true);
+    }
 }
 
 fn threads(ui: &mut Ui, state: &AppState) {

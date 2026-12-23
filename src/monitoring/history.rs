@@ -1,6 +1,6 @@
 //! Última leitura e histórico limitado de cada métrica.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use chrono::{DateTime, TimeDelta, Utc};
 
@@ -23,6 +23,8 @@ pub struct Stats {
 #[derive(Debug)]
 struct Series {
     latest: MetricSample,
+    /// Coletor que atualiza a leitura; `None` para inventário.
+    owner: Option<&'static str>,
     points: VecDeque<Point>,
 }
 
@@ -55,17 +57,29 @@ impl MetricStore {
     /// Guarda dados estáticos, sem histórico.
     pub fn insert_inventory(&mut self, sample: MetricSample) {
         let key = (sample.device.clone(), sample.metric);
-        let points = VecDeque::new();
-        self.series.insert(
-            key,
-            Series {
-                latest: sample,
-                points,
-            },
-        );
+        let series = Series {
+            latest: sample,
+            owner: None,
+            points: VecDeque::new(),
+        };
+        self.series.insert(key, series);
     }
 
-    pub fn push(&mut self, sample: MetricSample) {
+    /// Aplica o conjunto completo de leituras de um coletor. O que ele deixou
+    /// de informar, como um disco removido, sai da exibição.
+    pub fn apply(&mut self, owner: &'static str, samples: Vec<MetricSample>) {
+        let current: HashSet<_> = samples
+            .iter()
+            .map(|s| (s.device.clone(), s.metric))
+            .collect();
+        self.series
+            .retain(|key, series| series.owner != Some(owner) || current.contains(key));
+        for sample in samples {
+            self.push(owner, sample);
+        }
+    }
+
+    fn push(&mut self, owner: &'static str, sample: MetricSample) {
         let point = Point {
             at: sample.timestamp,
             value: sample.number(),
@@ -73,11 +87,38 @@ impl MetricStore {
         let key = (sample.device.clone(), sample.metric);
         let series = self.series.entry(key).or_insert_with(|| Series {
             latest: sample.clone(),
+            owner: Some(owner),
             points: VecDeque::new(),
         });
         series.latest = sample;
         series.points.push_back(point);
         trim(&mut series.points, self.retention);
+    }
+
+    /// Componentes com o prefixo dado, em ordem. Partes, como os volumes de um
+    /// disco, só entram se o prefixo incluir a barra.
+    pub fn devices(&self, prefix: &str) -> Vec<DeviceId> {
+        let matches = |id: &DeviceId| {
+            let rest = id.0.strip_prefix(prefix);
+            rest.is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
+        };
+        let found: HashSet<&DeviceId> = self
+            .series
+            .keys()
+            .map(|(id, _)| id)
+            .filter(|id| matches(id))
+            .collect();
+        let mut found: Vec<DeviceId> = found.into_iter().cloned().collect();
+        // Com o tamanho primeiro, `gpu10` vem depois de `gpu9`.
+        found.sort_by(|a, b| a.0.len().cmp(&b.0.len()).then_with(|| a.cmp(b)));
+        found
+    }
+
+    /// Última leitura de todas as métricas, em ordem estável.
+    pub fn snapshot(&self) -> Vec<&MetricSample> {
+        let mut all: Vec<_> = self.series.values().map(|s| &s.latest).collect();
+        all.sort_by(|a, b| (&a.device, a.metric).cmp(&(&b.device, b.metric)));
+        all
     }
 
     pub fn latest(&self, device: &DeviceId, metric: Metric) -> Option<&MetricSample> {
@@ -157,7 +198,7 @@ mod tests {
         for n in 0..5 {
             let mut reading = sample(Ok(f64::from(n)));
             reading.timestamp = start + TimeDelta::seconds(n.into());
-            store.push(reading);
+            store.push("teste", reading);
         }
         let values = |store: &MetricStore| -> Vec<_> {
             let points = store.points(&DeviceId::CPU, metric::CPU_USAGE).unwrap();
@@ -169,11 +210,35 @@ mod tests {
     }
 
     #[test]
+    fn removed_devices_disappear_but_inventory_and_other_owners_stay() {
+        let on = |device: DeviceId| {
+            let mut reading = sample(Ok(1.0));
+            reading.device = device;
+            reading
+        };
+        let drive = |n| DeviceId::numbered("storage", n);
+        let mut store = MetricStore::new(TimeDelta::minutes(1));
+        store.insert_inventory(on(DeviceId::BOARD));
+        store.apply("cpu", vec![on(DeviceId::CPU)]);
+        let volume = drive(2).child('C');
+        store.apply(
+            "storage",
+            vec![on(drive(10)), on(drive(2)), on(volume.clone())],
+        );
+        assert_eq!(store.devices("storage"), [drive(2), drive(10)]);
+        assert_eq!(store.devices("storage2/"), [volume]);
+        store.apply("storage", vec![on(drive(2))]);
+        assert_eq!(store.devices("storage"), [drive(2)]);
+        assert!(store.latest(&DeviceId::BOARD, metric::CPU_USAGE).is_some());
+        assert!(store.latest(&DeviceId::CPU, metric::CPU_USAGE).is_some());
+    }
+
+    #[test]
     fn gaps_do_not_count_as_zero_in_stats() {
         let mut store = MetricStore::new(TimeDelta::minutes(1));
-        store.push(sample(Ok(40.0)));
-        store.push(sample(Err(CollectorError::Temporary("x".into()))));
-        store.push(sample(Ok(60.0)));
+        store.push("teste", sample(Ok(40.0)));
+        store.push("teste", sample(Err(CollectorError::Temporary("x".into()))));
+        store.push("teste", sample(Ok(60.0)));
         let stats = store.stats(&DeviceId::CPU, metric::CPU_USAGE).unwrap();
         assert_eq!((stats.min, stats.max, stats.average), (40.0, 60.0, 50.0));
     }

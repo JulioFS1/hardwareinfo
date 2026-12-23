@@ -38,7 +38,7 @@ impl Collector for Fake {
             id: self.id,
             name: self.id,
             min_interval: TICK,
-            default_interval: TICK,
+            default_interval: Some(TICK),
         }
     }
     fn sample(&mut self) -> SampleResult {
@@ -75,7 +75,7 @@ fn collect_until(monitor: &Monitor, done: impl Fn(&[Event]) -> bool) -> Vec<Even
 }
 
 fn samples(events: &[Event]) -> usize {
-    let is_sample = |e: &&Event| matches!(e, Event::Samples(_));
+    let is_sample = |e: &&Event| matches!(e, Event::Samples(..));
     events.iter().filter(is_sample).count()
 }
 
@@ -141,4 +141,39 @@ fn shutdown_is_prompt_even_while_paused_and_bounded_when_stuck() {
     let begin = Instant::now();
     drop(stuck);
     assert!(begin.elapsed() < Duration::from_secs(4));
+}
+
+/// Coletor que só tem inventário.
+struct Fixed(SampleResult);
+
+impl Collector for Fixed {
+    fn info(&self) -> CollectorInfo {
+        CollectorInfo {
+            id: "fixo",
+            name: "fixo",
+            min_interval: TICK,
+            default_interval: None,
+        }
+    }
+    fn inventory(&mut self) -> SampleResult {
+        self.0.clone()
+    }
+}
+
+#[test]
+fn inventory_only_collectors_report_once_and_finish() {
+    let monitor = start(vec![Box::new(Fixed(reading()))]);
+    let events = collect_until(&monitor, |e| {
+        has_health(e, "fixo", |h| *h == Health::Running)
+    });
+    let inventories = events.iter().filter(|e| matches!(e, Event::Inventory(_)));
+    assert_eq!(inventories.count(), 1);
+    thread::sleep(TICK * 5);
+    assert_eq!(monitor.try_events().count(), 0);
+
+    let error = CollectorError::Query("sem resposta".into());
+    let monitor = start(vec![Box::new(Fixed(Err(error)))]);
+    collect_until(&monitor, |e| {
+        has_health(e, "fixo", |h| matches!(h, Health::Stopped(_)))
+    });
 }

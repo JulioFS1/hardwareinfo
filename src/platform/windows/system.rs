@@ -1,23 +1,21 @@
 //! Privilégios, dispositivos e energia.
 
-use windows::{
-    Win32::{
-        Devices::DeviceAndDriverInstallation::{
-            CM_GETIDLIST_FILTER_PRESENT, CM_Get_Device_ID_List_SizeW, CM_Get_Device_ID_ListW,
-            CR_SUCCESS,
-        },
-        Foundation::{CloseHandle, HANDLE},
-        Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation},
-        System::{
-            Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
-            Threading::{GetCurrentProcess, OpenProcessToken},
-        },
+use windows::Win32::{
+    Devices::DeviceAndDriverInstallation::CM_GETIDLIST_FILTER_PRESENT,
+    Foundation::{CloseHandle, HANDLE},
+    Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation},
+    System::{
+        Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
+        ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION},
+        Threading::{GetCurrentProcess, OpenProcessToken},
     },
-    core::PCWSTR,
 };
 
-use super::failure;
-use crate::core::compat::ProbeResult;
+use super::{collector_error, devnode, failure};
+use crate::{
+    core::{compat::ProbeResult, hardware::Field},
+    platform::Commit,
+};
 
 fn is_elevated() -> windows::core::Result<bool> {
     // SAFETY: `elevation` tem o tamanho informado e o token é fechado sempre.
@@ -46,26 +44,21 @@ pub fn privileges() -> ProbeResult {
     }
 }
 
-/// Conta os identificadores de dispositivos aceitos pelo filtro.
+/// Memória comprometida e limite atual, incluindo o arquivo de paginação.
+pub fn memory_commit() -> Field<Commit> {
+    let mut info = PERFORMANCE_INFORMATION::default();
+    let size = size_of::<PERFORMANCE_INFORMATION>() as u32;
+    // SAFETY: estrutura de saída válida, com o tamanho correto.
+    unsafe { GetPerformanceInfo(&mut info, size) }.map_err(|e| collector_error(&e))?;
+    let bytes = |pages: usize| (pages as u64).saturating_mul(info.PageSize as u64);
+    Ok(Commit {
+        used: bytes(info.CommitTotal),
+        limit: bytes(info.CommitLimit),
+    })
+}
+
 fn count_devices(flags: u32) -> Result<usize, u32> {
-    // SAFETY: o buffer tem o tamanho pedido pela própria API.
-    unsafe {
-        let mut length = 0;
-        let code = CM_Get_Device_ID_List_SizeW(&mut length, PCWSTR::null(), flags);
-        if code != CR_SUCCESS {
-            return Err(code.0);
-        }
-        let mut buffer = vec![0u16; length as usize];
-        let code = CM_Get_Device_ID_ListW(PCWSTR::null(), &mut buffer, flags);
-        if code != CR_SUCCESS {
-            return Err(code.0);
-        }
-        // Lista de textos terminados em zero, encerrada por um texto vazio.
-        Ok(buffer
-            .split(|&c| c == 0)
-            .filter(|id| !id.is_empty())
-            .count())
-    }
+    devnode::list(None, flags).map(|ids| ids.len())
 }
 
 pub fn devices() -> ProbeResult {

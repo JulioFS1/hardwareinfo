@@ -91,10 +91,10 @@ impl Page {
             Self::Dashboard => "Visão geral do computador",
             Self::System => "Sistema operacional e computador",
             Self::Cpu => "Identificação e utilização",
-            Self::Memory => "Utilização da memória física",
-            Self::Gpu => "Identificação e sensores de cada placa",
+            Self::Memory => "Utilização, slots e módulos",
+            Self::Gpu => "Identificação de cada placa instalada",
             Self::Motherboard => "Placa-mãe e BIOS/UEFI",
-            Self::Storage => "Discos e estado de saúde",
+            Self::Storage => "Discos, volumes e estado de saúde",
             Self::Sensors => "Temperaturas, tensões e ventoinhas",
             Self::Devices => "Inventário e gerenciamento de dispositivos",
             Self::Network => "Adaptadores e tráfego local",
@@ -117,39 +117,6 @@ impl Page {
             })
         };
         match self {
-            Self::Gpu => plan(
-                2,
-                &[
-                    "Identificação, driver e link PCIe",
-                    "VRAM dedicada e compartilhada",
-                    "Uso, clocks, temperatura e consumo (Fase 3)",
-                ],
-                &[
-                    ProbeId::Dxgi,
-                    ProbeId::Nvml,
-                    ProbeId::Adlx,
-                    ProbeId::IntelGpu,
-                    ProbeId::GpuCounters,
-                ],
-            ),
-            Self::Motherboard => plan(
-                2,
-                &[
-                    "Fabricante, modelo e revisão",
-                    "Versão e data da BIOS, versão SMBIOS",
-                    "Modo UEFI, Secure Boot e TPM",
-                ],
-                &[ProbeId::Smbios, ProbeId::Acpi, ProbeId::Wmi],
-            ),
-            Self::Storage => plan(
-                2,
-                &[
-                    "Modelo, barramento, firmware e capacidade",
-                    "Leitura, gravação e temperatura (Fase 3)",
-                    "Atributos SMART e saúde",
-                ],
-                &[ProbeId::Storage, ProbeId::StorageTemperature],
-            ),
             Self::Sensors => plan(
                 4,
                 &[
@@ -220,6 +187,9 @@ impl Page {
             | Self::System
             | Self::Cpu
             | Self::Memory
+            | Self::Gpu
+            | Self::Motherboard
+            | Self::Storage
             | Self::Diagnostics
             | Self::Settings => None,
         }

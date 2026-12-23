@@ -38,6 +38,11 @@ pub fn number(value: f64, unit: Unit) -> String {
         Unit::Celsius => format!("{} °C", decimal(value, 0)),
         Unit::Volt => format!("{} V", decimal(value, 3)),
         Unit::Watt => format!("{} W", decimal(value, 1)),
+        Unit::MegatransfersPerSecond => format!("{} MT/s", decimal(value, 0)),
+        // Largura de banda segue a convenção decimal dos fabricantes.
+        Unit::BytesPerSecond => format!("{} GB/s", decimal(value / 1e9, 1)),
+        Unit::Hours => format!("{} h", decimal(value, 0)),
+        Unit::Bits => format!("{} bits", decimal(value, 0)),
         Unit::Rpm => format!("{} RPM", decimal(value, 0)),
     }
 }

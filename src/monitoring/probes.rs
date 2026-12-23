@@ -7,10 +7,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chrono::Utc;
-
 use super::scheduler::Notify;
-use crate::core::compat::{CompatReport, Probe, ProbeEntry, ProbeResult, ProbeStatus};
+use crate::core::compat::{Probe, ProbeEntry, ProbeResult, ProbeStatus};
 
 /// O WMI pode levar alguns segundos na primeira consulta depois da
 /// inicialização do Windows.
@@ -93,14 +91,9 @@ impl ProbeRun {
             .zip(self.results.iter().map(Option::as_ref))
     }
 
-    pub fn report(&self, os: String, cpu: String) -> CompatReport {
-        CompatReport {
-            app_version: env!("CARGO_PKG_VERSION"),
-            generated_at: Utc::now(),
-            os,
-            cpu,
-            probes: self.results.iter().flatten().cloned().collect(),
-        }
+    /// Resultados já disponíveis.
+    pub fn entries(&self) -> Vec<ProbeEntry> {
+        self.results.iter().flatten().cloned().collect()
     }
 }
 

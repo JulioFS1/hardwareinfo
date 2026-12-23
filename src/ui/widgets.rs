@@ -148,7 +148,8 @@ fn divider(painter: &Painter, rect: Rect, p: &Palette) {
     painter.hline(rect.x_range(), rect.bottom() - 0.5, stroke);
 }
 
-/// Tabela de propriedades. Clicar em uma linha copia o valor.
+/// Tabela de propriedades. Clicar em uma linha copia o valor; em um número de
+/// série oculto, o primeiro clique só o revela.
 pub fn properties(
     ui: &mut Ui,
     state: &AppState,
@@ -163,10 +164,31 @@ pub fn properties(
     }
 }
 
+/// Página sem componentes: ainda lendo, com falha, ou de fato vazia.
+pub fn empty(ui: &mut Ui, state: &AppState, collector: &str, none: &str) {
+    let current = state.collectors().find(|(info, _)| info.id == collector);
+    let text = match current {
+        Some((_, Health::Starting)) => "Aguardando leitura".to_owned(),
+        Some((_, Health::Failing(error))) => error.to_string(),
+        Some((_, Health::Stopped(reason))) => reason.clone(),
+        _ => none.to_owned(),
+    };
+    panel(ui, "Sem dados", |ui| {
+        ui.label(RichText::new(text).color(palette(ui).muted))
+    });
+}
+
 fn property(ui: &mut Ui, label: &str, sample: Option<&MetricSample>, show_source: bool) {
     let p = palette(ui);
     let value = sample.and_then(format::sample);
+    // Vale até o aplicativo fechar.
+    let reveal = sample
+        .filter(|s| s.metric.is_serial())
+        .map(|s| egui::Id::unique(("revelado", &s.device, s.metric)));
+    let hidden =
+        value.is_some() && reveal.is_some_and(|id| !ui.data(|d| d.get_temp(id).unwrap_or(false)));
     let (text, color) = match (sample, &value) {
+        (_, Some(_)) if hidden => ("Oculto, clique para mostrar".to_owned(), p.muted),
         (_, Some(value)) => (value.clone(), p.text),
         (Some(sample), None) => (sample.status().label().to_owned(), p.muted),
         (None, None) => ("Aguardando leitura".to_owned(), p.muted),
@@ -204,7 +226,11 @@ fn property(ui: &mut Ui, label: &str, sample: Option<&MetricSample>, show_source
         );
     }
     divider(&painter, rect, p);
-    if let Some(value) = value {
+    if let Some(id) = reveal.filter(|_| hidden) {
+        if response.clicked() {
+            ui.data_mut(|d| d.insert_temp(id, true));
+        }
+    } else if let Some(value) = value {
         if response.clicked() {
             ui.ctx().copy_text(value);
         }

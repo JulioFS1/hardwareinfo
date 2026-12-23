@@ -1,25 +1,120 @@
-//! Placas de vídeo: DXGI e bibliotecas dos fabricantes.
+//! Placas de vídeo: dispositivos PCI, DXGI e bibliotecas dos fabricantes.
+//!
+//! A lista vem dos dispositivos PCI, um por placa física. O DXGI pode listar a
+//! mesma placa mais de uma vez e só serve para complementar os dados.
 
-use std::ffi::c_char;
+use std::path::PathBuf;
 
 use libloading::os::windows::{LOAD_LIBRARY_SEARCH_SYSTEM32, Library};
-use windows::Win32::Graphics::Dxgi::{
-    CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
+use nvml_wrapper::{Nvml, enum_wrappers::device::Clock, error::NvmlError};
+use windows::Win32::{
+    Devices::{
+        DeviceAndDriverInstallation::CM_GETIDLIST_FILTER_CLASS,
+        Properties::{
+            DEVPKEY_Device_Address, DEVPKEY_Device_BusNumber, DEVPKEY_Device_DeviceDesc,
+            DEVPKEY_Device_DriverDate, DEVPKEY_Device_DriverVersion, DEVPKEY_Device_FriendlyName,
+        },
+    },
+    Foundation::DEVPROPKEY,
+    Graphics::Dxgi::{
+        CreateDXGIFactory1, DXGI_ADAPTER_DESC1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
+    },
+    NetworkManagement::WiFi::{
+        DEVPKEY_PciDevice_CurrentLinkSpeed, DEVPKEY_PciDevice_CurrentLinkWidth,
+        DEVPKEY_PciDevice_MaxLinkSpeed, DEVPKEY_PciDevice_MaxLinkWidth,
+    },
+    System::SystemInformation::GetSystemDirectoryW,
 };
 
-use super::{failure, wide_to_string};
-use crate::core::compat::ProbeResult;
+use super::{
+    collector_error,
+    devnode::{self, DevNode},
+    failure, wide_to_string,
+};
+use crate::core::{
+    compat::ProbeResult,
+    error::CollectorError,
+    hardware::{Field, GpuInfo, GpuVendorInfo, PciId, PcieLink, provided},
+};
 
 /// Identificador PCI usado pelos adaptadores virtuais da Microsoft.
 const MICROSOFT: u32 = 0x1414;
+const NVIDIA: u16 = 0x10DE;
+/// Classe de dispositivos "Adaptadores de vídeo".
+const DISPLAY_CLASS: &str = "{4d36e968-e325-11ce-bfc1-08002be10318}";
 
-pub fn dxgi() -> ProbeResult {
+/// Placas físicas. Adaptadores virtuais não ficam no barramento PCI.
+pub fn gpus() -> Field<Vec<GpuInfo>> {
+    let devices = devnode::present(DISPLAY_CLASS, CM_GETIDLIST_FILTER_CLASS)?;
+    let adapters = adapters().map_err(|e| collector_error(&e));
+    let mut nvml = None;
+    Ok(devices
+        .iter()
+        .filter_map(|(instance, node)| Some((PciId::parse(instance)?, node)))
+        .map(|(id, node)| {
+            let adapter = adapters.as_ref().map_err(Clone::clone).and_then(|list| {
+                let same = |d: &&DXGI_ADAPTER_DESC1| {
+                    d.VendorId == u32::from(id.vendor) && d.DeviceId == u32::from(id.device)
+                };
+                provided(list.iter().find(same))
+            });
+            let address = pci_address(node);
+            GpuInfo {
+                name: provided(
+                    node.text(&DEVPKEY_Device_FriendlyName)
+                        .or_else(|| node.text(&DEVPKEY_Device_DeviceDesc)),
+                ),
+                vendor_id: id.vendor,
+                device_id: id.device,
+                subsystem: id.subsystem,
+                revision: id.revision,
+                driver_version: provided(node.text(&DEVPKEY_Device_DriverVersion)),
+                driver_date: provided(node.date(&DEVPKEY_Device_DriverDate)),
+                location: provided(address.clone()),
+                link_current: link(
+                    node,
+                    &DEVPKEY_PciDevice_CurrentLinkSpeed,
+                    &DEVPKEY_PciDevice_CurrentLinkWidth,
+                ),
+                link_max: link(
+                    node,
+                    &DEVPKEY_PciDevice_MaxLinkSpeed,
+                    &DEVPKEY_PciDevice_MaxLinkWidth,
+                ),
+                dedicated_bytes: adapter.clone().map(|d| d.DedicatedVideoMemory as u64),
+                shared_bytes: adapter.map(|d| d.SharedSystemMemory as u64),
+                vendor: if id.vendor == NVIDIA {
+                    let nvml = nvml.get_or_insert_with(open_nvml);
+                    nvml.as_ref()
+                        .map_err(nvml_error)
+                        .and_then(|nvml| nvidia_info(nvml, address.as_deref()))
+                } else {
+                    let detail = "leitura por este fabricante ainda não implementada";
+                    Err(CollectorError::Unsupported(detail.into()))
+                },
+            }
+        })
+        .collect())
+}
+
+/// Endereço no formato que a NVML espera: domínio:barramento:dispositivo.função.
+fn pci_address(node: &DevNode) -> Option<String> {
+    let bus = node.number(&DEVPKEY_Device_BusNumber)?;
+    let address = node.number(&DEVPKEY_Device_Address)?;
+    let (device, function) = (address >> 16, address & 0xFFFF);
+    Some(format!("0000:{bus:02X}:{device:02X}.{function}"))
+}
+
+fn link(node: &DevNode, speed: &DEVPROPKEY, width: &DEVPROPKEY) -> Field<PcieLink> {
+    let link = node.number(speed).zip(node.number(width));
+    let link = link.filter(|(generation, lanes)| *generation > 0 && *lanes > 0);
+    provided(link.map(|(generation, lanes)| PcieLink { generation, lanes }))
+}
+
+fn adapters() -> windows::core::Result<Vec<DXGI_ADAPTER_DESC1>> {
     // SAFETY: chamadas COM comuns; as interfaces são liberadas ao sair.
-    let adapters = unsafe {
-        let factory: IDXGIFactory1 = match CreateDXGIFactory1() {
-            Ok(factory) => factory,
-            Err(error) => return failure(&error),
-        };
+    unsafe {
+        let factory: IDXGIFactory1 = CreateDXGIFactory1()?;
         let mut found = Vec::new();
         for index in 0.. {
             let Ok(adapter) = factory.EnumAdapters1(index) else {
@@ -28,83 +123,112 @@ pub fn dxgi() -> ProbeResult {
             let Ok(desc) = adapter.GetDesc1() else {
                 continue;
             };
-            // Ignora o renderizador por software da Microsoft, que nem sempre traz
-            // a marca de software.
-            if desc.VendorId == MICROSOFT
-                || desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0.cast_unsigned() != 0
-            {
-                continue;
+            // Ignora o renderizador por software da Microsoft, que nem sempre
+            // traz a marca de software.
+            let software = desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0.cast_unsigned() != 0;
+            if desc.VendorId != MICROSOFT && !software {
+                found.push(desc);
             }
-            let name = wide_to_string(&desc.Description);
-            let gib = desc.DedicatedVideoMemory as f64 / f64::from(1 << 30);
-            found.push(format!("{name} ({gib:.1} GiB dedicados)").replace('.', ","));
         }
-        found
-    };
-    if adapters.is_empty() {
-        ProbeResult::unsupported("nenhuma placa de vídeo física encontrada")
-    } else {
-        ProbeResult::ok(adapters.join("; "))
+        Ok(found)
     }
 }
 
-/// Carrega só de `System32`, para que uma DLL plantada ao lado do executável
-/// não seja executada. É onde os drivers atuais instalam estas bibliotecas.
-fn load(name: &str) -> Option<Library> {
-    // SAFETY: bibliotecas assinadas, instaladas pelo driver do fabricante.
-    unsafe { Library::load_with_flags(name, LOAD_LIBRARY_SEARCH_SYSTEM32) }.ok()
+pub fn dxgi() -> ProbeResult {
+    let adapters = match adapters() {
+        Ok(adapters) => adapters,
+        Err(error) => return failure(&error),
+    };
+    let names: Vec<String> = adapters
+        .iter()
+        .map(|desc| {
+            let name = wide_to_string(&desc.Description);
+            let gib = desc.DedicatedVideoMemory as f64 / f64::from(1 << 30);
+            format!("{name} ({gib:.1} GiB dedicados)").replace('.', ",")
+        })
+        .collect();
+    if names.is_empty() {
+        ProbeResult::unsupported("nenhuma placa de vídeo física encontrada")
+    } else {
+        ProbeResult::ok(names.join("; "))
+    }
+}
+
+fn system_file(name: &str) -> Option<PathBuf> {
+    let mut buffer = [0u16; 260];
+    // SAFETY: o buffer é válido e seu tamanho acompanha a fatia.
+    let length = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
+    (length > 0 && length < buffer.len()).then(|| PathBuf::from(wide_to_string(&buffer)).join(name))
+}
+
+/// Abre a NVML pelo caminho completo em `System32`, para que uma DLL plantada
+/// ao lado do executável não seja carregada.
+fn open_nvml() -> Result<Nvml, NvmlError> {
+    let path = system_file("nvml.dll").ok_or(NvmlError::LibraryNotFound)?;
+    Nvml::builder().lib_path(path.as_os_str()).init()
+}
+
+fn nvml_error(error: &NvmlError) -> CollectorError {
+    let detail = error.to_string();
+    match error {
+        NvmlError::NotSupported => {
+            CollectorError::Unsupported("a placa não oferece este dado".into())
+        }
+        NvmlError::NoPermission => CollectorError::PermissionDenied(detail),
+        NvmlError::LibloadingError(_) | NvmlError::LibraryNotFound | NvmlError::DriverNotLoaded => {
+            CollectorError::DriverUnavailable("driver NVIDIA não instalado".into())
+        }
+        _ => CollectorError::Query(detail),
+    }
+}
+
+fn nvidia_info(nvml: &Nvml, address: Option<&str>) -> Field<GpuVendorInfo> {
+    let address = provided(address)?;
+    let gpu = nvml
+        .device_by_pci_bus_id(address)
+        .map_err(|e| nvml_error(&e))?;
+    fn field<T>(result: Result<T, NvmlError>) -> Field<T> {
+        result.map_err(|e| nvml_error(&e))
+    }
+    let vram = field(gpu.memory_info().map(|m| m.total));
+    let window = field(gpu.bar1_memory_info().map(|m| m.total));
+    Ok(GpuVendorInfo {
+        architecture: field(gpu.architecture().map(|a| format!("{a:?}"))),
+        vbios: field(gpu.vbios_version()),
+        cores: field(gpu.num_cores()),
+        memory_bus_bits: field(gpu.memory_bus_width()),
+        max_core_mhz: field(gpu.max_clock_info(Clock::Graphics)),
+        max_memory_mhz: field(gpu.max_clock_info(Clock::Memory)),
+        // Sem Resizable BAR, a janela PCI fica em 256 MiB; com ele, cobre a
+        // memória da placa.
+        resizable_bar: window.and_then(|window| vram.map(|vram| window >= vram / 2)),
+    })
 }
 
 pub fn nvml() -> ProbeResult {
-    let Some(library) = load("nvml.dll") else {
-        return ProbeResult::unsupported("driver NVIDIA não instalado");
+    let nvml = match open_nvml() {
+        Ok(nvml) => nvml,
+        Err(error) => {
+            return match nvml_error(&error) {
+                CollectorError::DriverUnavailable(detail) => ProbeResult::unsupported(detail),
+                other => ProbeResult::error(other.to_string()),
+            };
+        }
     };
-    match nvml_summary(&library) {
-        Ok(summary) => summary,
-        Err(error) => ProbeResult::error(error.to_string()),
-    }
-}
-
-fn nvml_summary(library: &Library) -> Result<ProbeResult, libloading::Error> {
-    type Simple = unsafe extern "C" fn() -> i32;
-    type Count = unsafe extern "C" fn(*mut u32) -> i32;
-    type Text = unsafe extern "C" fn(*mut c_char, u32) -> i32;
-
-    // SAFETY: assinaturas conforme `nvml.h`; os ponteiros são válidos e o
-    // tamanho do buffer é informado.
-    unsafe {
-        let init = library.get::<Simple>(c"nvmlInit_v2")?;
-        let shutdown = library.get::<Simple>(c"nvmlShutdown")?;
-        let count = library.get::<Count>(c"nvmlDeviceGetCount_v2")?;
-        let version = library.get::<Text>(c"nvmlSystemGetDriverVersion")?;
-
-        let code = init();
-        if code != 0 {
-            return Ok(ProbeResult::error(format!(
-                "NVML não iniciou (código {code})"
-            )));
-        }
-        let mut gpus = 0;
-        let counted = count(&mut gpus) == 0;
-        let mut buffer = [0u8; 80];
-        let versioned = version(buffer.as_mut_ptr().cast(), buffer.len() as u32) == 0;
-        shutdown();
-
-        if !counted {
-            return Ok(ProbeResult::partial("NVML ativa, mas não listou as GPUs"));
-        }
-        let driver = std::ffi::CStr::from_bytes_until_nul(&buffer)
-            .ok()
-            .filter(|_| versioned)
-            .map_or("versão desconhecida".into(), |v| v.to_string_lossy());
-        Ok(ProbeResult::ok(format!("{gpus} GPU(s), driver {driver}")))
+    let driver = nvml.sys_driver_version();
+    let driver = driver.unwrap_or_else(|_| "de versão desconhecida".into());
+    match nvml.device_count() {
+        Ok(count) => ProbeResult::ok(format!("{count} GPU(s), driver {driver}")),
+        Err(_) => ProbeResult::partial("NVML ativa, mas não listou as GPUs"),
     }
 }
 
 /// Confirma que a biblioteca existe e tem o ponto de entrada esperado, sem
 /// inicializá-la. A leitura de sensores é da Fase 3.
 fn entry_point(dll: &str, symbol: &std::ffi::CStr, missing: &str) -> ProbeResult {
-    let Some(library) = load(dll) else {
+    // SAFETY: biblioteca assinada, instalada pelo driver em `System32`.
+    let library = unsafe { Library::load_with_flags(dll, LOAD_LIBRARY_SEARCH_SYSTEM32) };
+    let Ok(library) = library else {
         return ProbeResult::unsupported(missing);
     };
     // SAFETY: o símbolo é apenas localizado, nunca chamado.
