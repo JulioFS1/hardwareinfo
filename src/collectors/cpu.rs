@@ -1,29 +1,25 @@
-//! Identificação e utilização do processador.
-//!
-//! O clock não é publicado aqui: no Windows, a frequência da `sysinfo` não
-//! distingue clock nominal de clock efetivo. Ele entra na Fase 3, via PDH.
+//! Identificação, utilização, clock e consumo do processador.
 
 use std::time::Duration;
 
 use sysinfo::System;
 
-use super::{Collector, CollectorInfo, SampleResult, batch::Batch, os_error};
+use super::{Collector, CollectorInfo, SampleResult, WARM_UP, batch::Batch, not_started, os_error};
 use crate::{
     core::{
         error::CollectorError,
         hardware::{self, provided},
         metrics::{DeviceId, MetricSample, Origin, Source, Unit, metric},
         smbios::{RawSmbios, kind},
+        telemetry::CpuReadings,
     },
-    platform::{self, CpuTimes, cpu_times},
+    platform::{self, CpuSensors, CpuTimes, cpu_times},
 };
-
-/// Espera antes da primeira utilização, que exige duas leituras.
-const WARM_UP: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
 pub struct CpuCollector {
     previous: Vec<CpuTimes>,
+    sensors: Option<CpuSensors>,
 }
 
 /// Percentual ocupado entre duas leituras, ou `None` se o tempo não avançou.
@@ -43,12 +39,7 @@ fn sum(times: &[CpuTimes]) -> CpuTimes {
 
 impl Collector for CpuCollector {
     fn info(&self) -> CollectorInfo {
-        CollectorInfo {
-            id: "cpu",
-            name: "Processador",
-            min_interval: Duration::from_secs(1),
-            default_interval: Some(Duration::from_secs(1)),
-        }
+        CollectorInfo::every("cpu", "Processador", Duration::from_secs(1))
     }
 
     fn detect(&mut self) -> Result<(), CollectorError> {
@@ -58,6 +49,7 @@ impl Collector for CpuCollector {
                 "o sistema não listou nenhum processador".into(),
             ));
         }
+        self.sensors = Some(CpuSensors::open());
         std::thread::sleep(WARM_UP);
         Ok(())
     }
@@ -108,8 +100,45 @@ impl Collector for CpuCollector {
         for (index, (before, now)) in before.iter().zip(now).enumerate() {
             samples.push(usage(DeviceId::cpu_thread(index), *before, *now));
         }
+        samples.extend(sensors(
+            self.sensors.as_ref().ok_or_else(not_started)?.read(),
+        ));
         Ok(samples)
     }
+}
+
+fn sensors(readings: CpuReadings) -> Vec<MetricSample> {
+    let clocks = readings.clocks.as_ref().map_err(Clone::clone);
+    let average = clocks.clone().and_then(|clocks| {
+        let sum: f64 = clocks.iter().sum();
+        provided((!clocks.is_empty()).then(|| sum / clocks.len() as f64))
+    });
+    let highest = clocks
+        .clone()
+        .and_then(|clocks| provided(clocks.iter().copied().reduce(f64::max)));
+    let mut out = Batch::new(DeviceId::CPU, Source::PerformanceCounters);
+    out.from(Source::PerformanceCounters, Origin::Calculated)
+        .number(metric::CPU_CLOCK, Unit::Megahertz, average)
+        .number(metric::CPU_CLOCK_HIGHEST, Unit::Megahertz, highest)
+        .from(Source::PerformanceCounters, Origin::Measured)
+        .number(metric::CPU_POWER, Unit::Watt, readings.package_watts)
+        .from(Source::OperatingSystem, Origin::Measured)
+        .number::<f64>(
+            metric::CPU_TEMPERATURE,
+            Unit::Celsius,
+            Err(CollectorError::Unsupported(
+                "o Windows só dá acesso a este sensor por driver de kernel".into(),
+            )),
+        )
+        .from(Source::PerformanceCounters, Origin::Calculated);
+    for (index, mhz) in clocks.into_iter().flatten().enumerate() {
+        out.device(DeviceId::cpu_thread(index)).number(
+            metric::CPU_CLOCK,
+            Unit::Megahertz,
+            Ok(*mhz),
+        );
+    }
+    out.finish()
 }
 
 /// Dados que vêm do sistema operacional e do firmware.
@@ -156,9 +185,31 @@ fn platform_inventory() -> Vec<MetricSample> {
         ),
     };
     out.from(Source::Cpuid, Origin::Advertised)
-        .number(metric::CPU_MAX_CLOCK, Unit::Megahertz, provided(max))
-        .number(metric::CPU_BUS_CLOCK, Unit::Megahertz, provided(bus));
+        .number(metric::CPU_MAX_CLOCK, Unit::Megahertz, advertised(max))
+        .number(metric::CPU_BUS_CLOCK, Unit::Megahertz, advertised(bus));
     out.finish()
+}
+
+/// Explica a ausência mais comum: com o hipervisor do Windows ativo, o CPUID
+/// deixa de informar os clocks.
+fn advertised(mhz: Option<u16>) -> hardware::Field<u16> {
+    match mhz {
+        None if under_hypervisor() => Err(CollectorError::Unsupported(
+            "o hipervisor ativo no Windows oculta este dado do processador".into(),
+        )),
+        mhz => provided(mhz),
+    }
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+fn under_hypervisor() -> bool {
+    let info = raw_cpuid::CpuId::new().get_feature_info();
+    info.is_some_and(|info| info.has_hypervisor())
+}
+
+#[cfg(not(any(target_arch = "x86_64", target_arch = "x86")))]
+fn under_hypervisor() -> bool {
+    false
 }
 
 fn socket() -> hardware::Field<String> {

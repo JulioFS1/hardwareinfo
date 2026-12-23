@@ -17,6 +17,7 @@ pub enum ProbeId {
     Wmi,
     ThermalZones,
     Pdh,
+    EnergyMeter,
     GpuCounters,
     Dxgi,
     Nvml,

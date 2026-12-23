@@ -5,6 +5,7 @@ pub mod logging;
 pub mod navigation;
 pub mod settings;
 pub mod state;
+pub mod watch;
 
 use std::path::PathBuf;
 

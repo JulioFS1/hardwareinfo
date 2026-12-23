@@ -7,8 +7,11 @@ mod diagnostics;
 mod gpu;
 mod icons;
 mod memory;
+mod monitoring;
 mod motherboard;
+mod network;
 mod planned;
+mod power;
 mod settings;
 mod shell;
 mod storage;
@@ -82,6 +85,9 @@ impl eframe::App for HardwareMonitor {
             Page::Gpu => gpu::show(ui, state),
             Page::Motherboard => motherboard::show(ui, state),
             Page::Storage => storage::show(ui, state),
+            Page::Network => network::show(ui, state),
+            Page::Power => power::show(ui, state),
+            Page::Monitoring => monitoring::show(ui, state),
             Page::Diagnostics => diagnostics::show(ui, state),
             Page::Settings => settings::show(ui, state),
             page => planned::show(ui, state, page),

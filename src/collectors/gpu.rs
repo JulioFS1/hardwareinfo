@@ -1,19 +1,32 @@
-//! Identificação das placas de vídeo. Sensores entram na Fase 3.
+//! Identificação e sensores das placas de vídeo.
 
-use super::{Collector, CollectorInfo, SampleResult, batch::Batch};
+use std::time::Duration;
+
+use super::{Collector, CollectorInfo, SampleResult, WARM_UP, batch::Batch, not_started};
 use crate::{
     core::{
-        hardware::{GpuInfo, pci_vendor},
+        error::CollectorError,
+        hardware::{GpuInfo, pci_vendor, provided},
         metrics::{DeviceId, MetricSample, Origin, Source, Unit, metric},
+        telemetry::{EngineUsage, GpuReadings},
     },
-    platform,
+    platform::{self, GpuSensors},
 };
 
-pub struct GpuCollector;
+#[derive(Default)]
+pub struct GpuCollector {
+    sensors: Option<GpuSensors>,
+}
 
 impl Collector for GpuCollector {
     fn info(&self) -> CollectorInfo {
-        CollectorInfo::fixed("gpu", "Placas de vídeo")
+        CollectorInfo::every("gpu", "Placas de vídeo", Duration::from_secs(1))
+    }
+
+    fn detect(&mut self) -> Result<(), CollectorError> {
+        self.sensors = Some(GpuSensors::open());
+        std::thread::sleep(WARM_UP);
+        Ok(())
     }
 
     fn inventory(&mut self) -> SampleResult {
@@ -25,6 +38,61 @@ impl Collector for GpuCollector {
             .flat_map(|(i, g)| samples(i, g))
             .collect())
     }
+
+    fn sample(&mut self) -> SampleResult {
+        let gpus = self.sensors.as_ref().ok_or_else(not_started)?.read()?;
+        let gpus = gpus.into_iter().enumerate();
+        Ok(gpus.flat_map(|(i, g)| readings(i, g)).collect())
+    }
+}
+
+fn readings(index: usize, gpu: GpuReadings) -> Vec<MetricSample> {
+    let device = DeviceId::numbered("gpu", index);
+    let engine = |get: fn(&EngineUsage) -> f64| gpu.engines.as_ref().map(get).map_err(Clone::clone);
+    let vram_usage = gpu.vram_used.clone().and_then(|used| {
+        let total = gpu.vram_total.clone()?;
+        provided((total > 0).then(|| used as f64 / total as f64 * 100.0))
+    });
+    let mut out = Batch::new(device.clone(), Source::GpuDriver);
+    out.from(Source::GpuDriver, Origin::Measured)
+        .number(metric::GPU_USAGE, Unit::Percent, gpu.usage)
+        .number(metric::GPU_CLOCK, Unit::Megahertz, gpu.core_mhz)
+        .number(metric::GPU_MEMORY_CLOCK, Unit::Megahertz, gpu.memory_mhz)
+        .number(metric::GPU_TEMPERATURE, Unit::Celsius, gpu.celsius)
+        .number(metric::GPU_POWER, Unit::Watt, gpu.watts)
+        .bytes(metric::GPU_VRAM_USED, gpu.vram_used)
+        .from(Source::GpuDriver, Origin::Detected)
+        .number(metric::GPU_POWER_LIMIT, Unit::Watt, gpu.limit_watts)
+        .text(metric::GPU_STATE, gpu.performance_state)
+        .text(metric::GPU_LIMITED_BY, gpu.limited_by)
+        .from(Source::GpuDriver, Origin::Calculated)
+        .number(metric::GPU_POWER_LOAD, Unit::Percent, gpu.power_load)
+        .number(metric::GPU_VRAM_USAGE, Unit::Percent, vram_usage)
+        .from(Source::PerformanceCounters, Origin::Measured)
+        .number(metric::GPU_USAGE_3D, Unit::Percent, engine(|e| e.graphics))
+        .number(
+            metric::GPU_USAGE_COMPUTE,
+            Unit::Percent,
+            engine(|e| e.compute),
+        )
+        .number(
+            metric::GPU_USAGE_ENCODE,
+            Unit::Percent,
+            engine(|e| e.encode),
+        )
+        .number(
+            metric::GPU_USAGE_DECODE,
+            Unit::Percent,
+            engine(|e| e.decode),
+        )
+        .bytes(metric::GPU_SHARED_USED, gpu.shared_used)
+        .from(Source::GpuDriver, Origin::Measured);
+    for (index, fan) in gpu.fans.into_iter().flatten().enumerate() {
+        out.device(device.child(format_args!("fan{index}")))
+            .number(metric::FAN_PERCENT, Unit::Percent, fan.percent)
+            .number(metric::FAN_RPM, Unit::Rpm, fan.rpm);
+    }
+    out.finish()
 }
 
 fn samples(index: usize, gpu: GpuInfo) -> Vec<MetricSample> {

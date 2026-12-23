@@ -24,12 +24,7 @@ pub struct MemoryCollector {
 
 impl Collector for MemoryCollector {
     fn info(&self) -> CollectorInfo {
-        CollectorInfo {
-            id: "memory",
-            name: "Memória",
-            min_interval: Duration::from_secs(1),
-            default_interval: Some(Duration::from_secs(1)),
-        }
+        CollectorInfo::every("memory", "Memória", Duration::from_secs(1))
     }
 
     fn detect(&mut self) -> Result<(), CollectorError> {

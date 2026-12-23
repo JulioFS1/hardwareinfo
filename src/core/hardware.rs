@@ -167,6 +167,27 @@ pub fn cpu_codename(vendor: &str, family: u8, model: u8) -> Option<&'static str>
     })
 }
 
+/// Nome comercial do chipset Intel, pelo identificador PCI da ponte LPC. A AMD
+/// usa o mesmo identificador em todos, então não há como distingui-los assim.
+pub fn chipset_name(vendor: u16, device: u16) -> Option<&'static str> {
+    const INTEL: u16 = 0x8086;
+    Some(match (vendor, device) {
+        (INTEL, 0x0685) => "Intel Z490",
+        (INTEL, 0x4385) => "Intel Z590",
+        (INTEL, 0x4386) => "Intel H570",
+        (INTEL, 0x4387) => "Intel B560",
+        (INTEL, 0x4388) => "Intel H510",
+        (INTEL, 0x7A84) => "Intel Z690",
+        (INTEL, 0x7A85) => "Intel H670",
+        (INTEL, 0x7A86) => "Intel B660",
+        (INTEL, 0x7A87) => "Intel H610",
+        (INTEL, 0x7A04) => "Intel Z790",
+        (INTEL, 0x7A05) => "Intel H770",
+        (INTEL, 0x7A06) => "Intel B760",
+        _ => return None,
+    })
+}
+
 /// Fabricantes de chips e de placas de vídeo, pelo identificador PCI.
 pub fn pci_vendor(id: u16) -> Option<&'static str> {
     Some(match id {

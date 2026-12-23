@@ -64,10 +64,15 @@ pub fn cpu_nominal_mhz() -> Field<u32> {
 
 /// Revisão do microcódigo em uso. O valor tem oito bytes, com a revisão nos
 /// quatro mais altos em processadores Intel e nos mais baixos em alguns AMD.
+/// Máquinas virtuais o preenchem com zeros ou uns.
 pub fn cpu_microcode() -> Field<u32> {
     let bytes = registry::binary(REGISTRY_KEY, "Update Revision")?;
     let words = bytes.as_chunks::<4>().0.iter().rev();
-    provided(words.map(|b| u32::from_le_bytes(*b)).find(|w| *w != 0))
+    provided(
+        words
+            .map(|b| u32::from_le_bytes(*b))
+            .find(|w| ![0, u32::MAX].contains(w)),
+    )
 }
 
 pub fn cpu_topology() -> Field<CpuTopology> {

@@ -15,7 +15,7 @@ use crate::{
     app::{format, state::AppState},
     core::{
         compat::ProbeStatus,
-        metrics::{DeviceId, Metric, MetricSample, Outcome, SampleStatus, Unit},
+        metrics::{DeviceId, Metric, MetricSample, Outcome, SampleStatus, Unit, metric},
     },
     monitoring::{history::Stats, scheduler::Health},
 };
@@ -183,7 +183,7 @@ fn property(ui: &mut Ui, label: &str, sample: Option<&MetricSample>, show_source
     let value = sample.and_then(format::sample);
     // Vale até o aplicativo fechar.
     let reveal = sample
-        .filter(|s| s.metric.is_serial())
+        .filter(|s| s.metric.is_hidden())
         .map(|s| egui::Id::unique(("revelado", &s.device, s.metric)));
     let hidden =
         value.is_some() && reveal.is_some_and(|id| !ui.data(|d| d.get_temp(id).unwrap_or(false)));
@@ -254,14 +254,13 @@ pub fn bar(painter: &Painter, rect: Rect, percent: Option<f64>, p: &Palette) {
 /// Valor em destaque de uma leitura e o aviso, se ela não for atual.
 pub fn headline(
     state: &AppState,
-    collector: &str,
     device: &DeviceId,
     metric: Metric,
 ) -> (Option<String>, Option<&'static str>) {
     let Some(sample) = state.store.latest(device, metric) else {
         return (None, Some("Aguardando leitura"));
     };
-    let status = state.status(collector, sample);
+    let status = state.status(sample);
     let warning = (status != SampleStatus::Available).then(|| status.label());
     (format::sample(sample), warning)
 }
@@ -290,34 +289,35 @@ pub fn choices<T: PartialEq + Copy>(
     });
 }
 
-pub fn stats_text(stats: Stats) -> String {
-    let percent = |value| format::number(value, Unit::Percent);
+pub fn stats_text(stats: Stats, unit: Unit) -> String {
+    let text = |value| format::number(value, unit);
     format!(
-        "Mínimo {}   Máximo {}   Média {}",
-        percent(stats.min),
-        percent(stats.max),
-        percent(stats.average)
+        "Mín. {}   Máx. {}   Média {}",
+        text(stats.min),
+        text(stats.max),
+        text(stats.average)
     )
 }
 
-/// Painel com valor atual, estatísticas e gráfico de um percentual.
-pub fn usage_panel(
+/// Painel com valor atual, estatísticas e gráfico de uma leitura.
+pub fn trend_panel(
     ui: &mut Ui,
     state: &AppState,
     title: &str,
-    collector: &str,
     device: &DeviceId,
     metric: Metric,
+    height: f32,
 ) {
     let p = palette(ui);
+    let unit = state.store.latest(device, metric).map(|s| s.unit);
     panel(ui, title, |ui| {
-        let (value, warning) = headline(state, collector, device, metric);
+        let (value, warning) = headline(state, device, metric);
         ui.horizontal(|ui| {
             let text = value.as_deref().unwrap_or("—");
             let color = if warning.is_some() { p.muted } else { p.text };
             ui.label(
                 RichText::new(text)
-                    .font(theme::mono_medium(24.0))
+                    .font(theme::mono_medium(22.0))
                     .color(color),
             );
             if let Some(warning) = warning {
@@ -325,17 +325,63 @@ pub fn usage_panel(
             }
             let layout = Layout::right_to_left(Align::Center);
             ui.with_layout(layout, |ui| {
-                if let Some(stats) = state.store.stats(device, metric) {
+                if let Some((stats, unit)) = state.store.stats(device, metric).zip(unit) {
                     ui.label(
-                        RichText::new(stats_text(stats))
-                            .font(theme::mono(12.0))
+                        RichText::new(stats_text(stats, unit))
+                            .font(theme::mono(11.5))
                             .color(p.muted),
                     );
                 }
             });
         });
-        if let Some(points) = state.store.points(device, metric) {
-            charts::percent_history(ui, points, state.store.retention(), 190.0);
+        if let Some((points, unit)) = state.store.points(device, metric).zip(unit) {
+            charts::history(ui, points, state.store.retention(), height, unit);
         }
     });
+}
+
+/// Botão que fica marcado enquanto a opção está ativa.
+pub fn toggle(ui: &mut Ui, label: &str, selected: bool) -> Response {
+    let mut button = egui::Button::new(label).min_size(vec2(0.0, 24.0));
+    if selected {
+        button = button.stroke(Stroke::new(1.5, theme::CYAN));
+    }
+    ui.add(button)
+}
+
+/// Ocupação de cada volume de um disco.
+pub fn volumes(ui: &mut Ui, state: &AppState, drive: &DeviceId) {
+    let p = palette(ui);
+    for volume in state.store.devices(&drive.child("").0) {
+        let text = |name| state.text(&volume, name).unwrap_or_else(|| "—".into());
+        let usage = state.store.latest(&volume, metric::VOLUME_USAGE);
+        let usage = usage.and_then(MetricSample::number);
+        let size = vec2(ui.available_width(), 38.0);
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let painter = ui.painter_at(rect);
+        painter.text(
+            pos2(rect.left(), rect.top() + 12.0),
+            Align2::LEFT_CENTER,
+            format!(
+                "{}  ·  {}",
+                text(metric::VOLUME_NAME),
+                text(metric::VOLUME_FS)
+            ),
+            theme::medium(13.0),
+            p.text,
+        );
+        let free = text(metric::VOLUME_FREE);
+        painter.text(
+            pos2(rect.right(), rect.top() + 12.0),
+            Align2::RIGHT_CENTER,
+            format!("{free} livres de {}", text(metric::VOLUME_TOTAL)),
+            theme::mono(12.0),
+            p.muted,
+        );
+        let track = Rect::from_min_max(
+            pos2(rect.left(), rect.top() + 25.0),
+            pos2(rect.right(), rect.top() + 31.0),
+        );
+        bar(&painter, track, usage, p);
+    }
 }

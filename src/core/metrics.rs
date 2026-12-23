@@ -17,12 +17,22 @@ pub struct Metric(pub &'static str);
 impl Metric {
     /// Identificadores que ficam fora das exportações.
     pub fn is_sensitive(self) -> bool {
-        self.is_serial() || self == metric::HOST_NAME
+        const PERSONAL: &[Metric] = &[
+            metric::HOST_NAME,
+            metric::NET_NAME,
+            metric::NET_IPV4,
+            metric::NET_IPV6,
+            metric::NET_GATEWAY,
+            metric::NET_DNS,
+            // O nome do volume e o da conexão são escolhidos pelo usuário.
+            metric::VOLUME_NAME,
+        ];
+        self.is_hidden() || PERSONAL.contains(&self)
     }
 
-    /// Números de série, exibidos só quando o usuário pede.
-    pub fn is_serial(self) -> bool {
-        self.0.ends_with(".serial")
+    /// Identificadores únicos do equipamento, exibidos só quando o usuário pede.
+    pub fn is_hidden(self) -> bool {
+        self.0.ends_with(".serial") || self == metric::NET_MAC
     }
 }
 
@@ -66,6 +76,11 @@ pub mod metric {
     pub const CPU_BASE_CLOCK: Metric = Metric("cpu.clock.base");
     pub const CPU_MAX_CLOCK: Metric = Metric("cpu.clock.max");
     pub const CPU_BUS_CLOCK: Metric = Metric("cpu.clock.bus");
+    /// Clock médio: do processador inteiro ou de uma thread.
+    pub const CPU_CLOCK: Metric = Metric("cpu.clock.current");
+    pub const CPU_CLOCK_HIGHEST: Metric = Metric("cpu.clock.highest");
+    pub const CPU_TEMPERATURE: Metric = Metric("cpu.temperature");
+    pub const CPU_POWER: Metric = Metric("cpu.power");
     pub const CPU_L1D: Metric = Metric("cpu.cache.l1d");
     pub const CPU_L1I: Metric = Metric("cpu.cache.l1i");
     pub const CPU_L2: Metric = Metric("cpu.cache.l2");
@@ -114,6 +129,24 @@ pub mod metric {
     pub const GPU_BUS_WIDTH: Metric = Metric("gpu.memory.bus_width");
     pub const GPU_MAX_CORE: Metric = Metric("gpu.clock.core.max");
     pub const GPU_MAX_MEMORY: Metric = Metric("gpu.clock.memory.max");
+    pub const GPU_USAGE: Metric = Metric("gpu.usage");
+    pub const GPU_USAGE_3D: Metric = Metric("gpu.usage.3d");
+    pub const GPU_USAGE_COMPUTE: Metric = Metric("gpu.usage.compute");
+    pub const GPU_USAGE_ENCODE: Metric = Metric("gpu.usage.encode");
+    pub const GPU_USAGE_DECODE: Metric = Metric("gpu.usage.decode");
+    pub const GPU_VRAM_USED: Metric = Metric("gpu.memory.used");
+    pub const GPU_VRAM_USAGE: Metric = Metric("gpu.memory.usage");
+    pub const GPU_SHARED_USED: Metric = Metric("gpu.memory.shared_used");
+    pub const GPU_CLOCK: Metric = Metric("gpu.clock.core");
+    pub const GPU_MEMORY_CLOCK: Metric = Metric("gpu.clock.memory");
+    pub const GPU_TEMPERATURE: Metric = Metric("gpu.temperature");
+    pub const GPU_POWER: Metric = Metric("gpu.power");
+    pub const GPU_POWER_LIMIT: Metric = Metric("gpu.power.limit");
+    pub const GPU_POWER_LOAD: Metric = Metric("gpu.power.load");
+    pub const GPU_STATE: Metric = Metric("gpu.performance_state");
+    pub const GPU_LIMITED_BY: Metric = Metric("gpu.limited_by");
+    pub const FAN_PERCENT: Metric = Metric("fan.percent");
+    pub const FAN_RPM: Metric = Metric("fan.rpm");
     pub const GPU_REBAR: Metric = Metric("gpu.resizable_bar");
 
     pub const BOARD_VENDOR: Metric = Metric("board.vendor");
@@ -148,6 +181,40 @@ pub mod metric {
     pub const DRIVE_UNSAFE: Metric = Metric("storage.unsafe_shutdowns");
     pub const DRIVE_ERRORS: Metric = Metric("storage.media_errors");
 
+    pub const DRIVE_READ_RATE: Metric = Metric("storage.rate.read");
+    pub const DRIVE_WRITE_RATE: Metric = Metric("storage.rate.write");
+    pub const DRIVE_ACTIVE: Metric = Metric("storage.active_time");
+
+    pub const NET_NAME: Metric = Metric("network.name");
+    pub const NET_DESCRIPTION: Metric = Metric("network.description");
+    pub const NET_KIND: Metric = Metric("network.kind");
+    pub const NET_STATE: Metric = Metric("network.state");
+    pub const NET_MAC: Metric = Metric("network.mac");
+    pub const NET_IPV4: Metric = Metric("network.ipv4");
+    pub const NET_IPV6: Metric = Metric("network.ipv6");
+    pub const NET_GATEWAY: Metric = Metric("network.gateway");
+    pub const NET_DNS: Metric = Metric("network.dns");
+    pub const NET_DOWN_SPEED: Metric = Metric("network.link.receive");
+    pub const NET_UP_SPEED: Metric = Metric("network.link.transmit");
+    pub const NET_RECEIVED: Metric = Metric("network.total.received");
+    pub const NET_SENT: Metric = Metric("network.total.sent");
+    pub const NET_DOWN: Metric = Metric("network.rate.download");
+    pub const NET_UP: Metric = Metric("network.rate.upload");
+    pub const NET_USAGE: Metric = Metric("network.usage");
+
+    pub const POWER_SOURCE: Metric = Metric("power.source");
+    pub const BATTERY_STATE: Metric = Metric("battery.state");
+    pub const BATTERY_CHARGE: Metric = Metric("battery.charge");
+    pub const BATTERY_REMAINING: Metric = Metric("battery.remaining");
+    pub const BATTERY_FULL: Metric = Metric("battery.full");
+    pub const BATTERY_DESIGN: Metric = Metric("battery.design");
+    pub const BATTERY_WEAR: Metric = Metric("battery.wear");
+    pub const BATTERY_CYCLES: Metric = Metric("battery.cycles");
+    pub const BATTERY_RATE: Metric = Metric("battery.rate");
+    pub const BATTERY_VOLTAGE: Metric = Metric("battery.voltage");
+    pub const BATTERY_TEMPERATURE: Metric = Metric("battery.temperature");
+    pub const BATTERY_TIME: Metric = Metric("battery.time_left");
+
     pub const VOLUME_NAME: Metric = Metric("storage.volume.name");
     pub const VOLUME_FS: Metric = Metric("storage.volume.file_system");
     pub const VOLUME_TOTAL: Metric = Metric("storage.volume.total");
@@ -165,6 +232,7 @@ impl DeviceId {
     pub const MEMORY: Self = Self(Cow::Borrowed("memory"));
     pub const APP: Self = Self(Cow::Borrowed("app"));
 
+    pub const POWER: Self = Self(Cow::Borrowed("power"));
     pub const BOARD: Self = Self(Cow::Borrowed("board"));
 
     /// Componente numerado, como `gpu0`.
@@ -198,6 +266,8 @@ pub enum Unit {
     /// Milhões de transferências por segundo.
     MegatransfersPerSecond,
     BytesPerSecond,
+    BitsPerSecond,
+    WattHour,
     Hours,
     Bits,
 }
@@ -215,6 +285,9 @@ pub enum Source {
     DeviceManager,
     Dxgi,
     Nvml,
+    /// Sensores repassados pelo driver, direto ou por meio do Windows.
+    GpuDriver,
+    PerformanceCounters,
     /// Consultas diretas ao driver do disco.
     StorageDriver,
     /// Tabelas de nomes embutidas no aplicativo.
@@ -230,7 +303,9 @@ impl Source {
             Self::Registry => "Registro do Windows",
             Self::DeviceManager => "Driver do dispositivo",
             Self::Dxgi => "DXGI",
+            Self::GpuDriver => "Driver de vídeo",
             Self::Nvml => "NVIDIA NVML",
+            Self::PerformanceCounters => "Contadores do Windows",
             Self::StorageDriver => "Driver do disco",
             Self::BuiltIn => "Tabela interna",
         }

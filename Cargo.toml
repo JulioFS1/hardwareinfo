@@ -1,6 +1,6 @@
 [package]
 name = "hardware-monitor"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Monitoramento e diagnóstico de hardware"
@@ -31,12 +31,16 @@ libloading = "0.9"
 nvml-wrapper = "0.13"
 wmi = { version = "0.18", default-features = false }
 windows = { version = "0.62", features = [
+    "Wdk_Graphics_Direct3D",
     "Wdk_System_SystemInformation",
     "Win32_Foundation",
     "Win32_Devices_DeviceAndDriverInstallation",
     "Win32_Devices_Properties",
     "Win32_Graphics_Dxgi",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
     "Win32_NetworkManagement_WiFi",
+    "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",

@@ -39,18 +39,23 @@ use crate::core::{
 
 /// Identificador PCI usado pelos adaptadores virtuais da Microsoft.
 const MICROSOFT: u32 = 0x1414;
-const NVIDIA: u16 = 0x10DE;
+pub const NVIDIA: u16 = 0x10DE;
 /// Classe de dispositivos "Adaptadores de vídeo".
 const DISPLAY_CLASS: &str = "{4d36e968-e325-11ce-bfc1-08002be10318}";
 
 /// Placas físicas. Adaptadores virtuais não ficam no barramento PCI.
-pub fn gpus() -> Field<Vec<GpuInfo>> {
+pub fn physical() -> Field<Vec<(PciId, DevNode)>> {
     let devices = devnode::present(DISPLAY_CLASS, CM_GETIDLIST_FILTER_CLASS)?;
+    let physical = |(instance, node): (String, _)| Some((PciId::parse(&instance)?, node));
+    Ok(devices.into_iter().filter_map(physical).collect())
+}
+
+pub fn gpus() -> Field<Vec<GpuInfo>> {
+    let devices = physical()?;
     let adapters = adapters().map_err(|e| collector_error(&e));
     let mut nvml = None;
     Ok(devices
         .iter()
-        .filter_map(|(instance, node)| Some((PciId::parse(instance)?, node)))
         .map(|(id, node)| {
             let adapter = adapters.as_ref().map_err(Clone::clone).and_then(|list| {
                 let same = |d: &&DXGI_ADAPTER_DESC1| {
@@ -98,7 +103,7 @@ pub fn gpus() -> Field<Vec<GpuInfo>> {
 }
 
 /// Endereço no formato que a NVML espera: domínio:barramento:dispositivo.função.
-fn pci_address(node: &DevNode) -> Option<String> {
+pub fn pci_address(node: &DevNode) -> Option<String> {
     let bus = node.number(&DEVPKEY_Device_BusNumber)?;
     let address = node.number(&DEVPKEY_Device_Address)?;
     let (device, function) = (address >> 16, address & 0xFFFF);
@@ -111,7 +116,7 @@ fn link(node: &DevNode, speed: &DEVPROPKEY, width: &DEVPROPKEY) -> Field<PcieLin
     provided(link.map(|(generation, lanes)| PcieLink { generation, lanes }))
 }
 
-fn adapters() -> windows::core::Result<Vec<DXGI_ADAPTER_DESC1>> {
+pub fn adapters() -> windows::core::Result<Vec<DXGI_ADAPTER_DESC1>> {
     // SAFETY: chamadas COM comuns; as interfaces são liberadas ao sair.
     unsafe {
         let factory: IDXGIFactory1 = CreateDXGIFactory1()?;
@@ -139,7 +144,7 @@ pub fn dxgi() -> ProbeResult {
         Ok(adapters) => adapters,
         Err(error) => return failure(&error),
     };
-    let names: Vec<String> = adapters
+    let mut names: Vec<String> = adapters
         .iter()
         .map(|desc| {
             let name = wide_to_string(&desc.Description);
@@ -147,6 +152,9 @@ pub fn dxgi() -> ProbeResult {
             format!("{name} ({gib:.1} GiB dedicados)").replace('.', ",")
         })
         .collect();
+    // A mesma placa pode ser listada mais de uma vez.
+    names.sort_unstable();
+    names.dedup();
     if names.is_empty() {
         ProbeResult::unsupported("nenhuma placa de vídeo física encontrada")
     } else {
@@ -163,12 +171,12 @@ fn system_file(name: &str) -> Option<PathBuf> {
 
 /// Abre a NVML pelo caminho completo em `System32`, para que uma DLL plantada
 /// ao lado do executável não seja carregada.
-fn open_nvml() -> Result<Nvml, NvmlError> {
+pub fn open_nvml() -> Result<Nvml, NvmlError> {
     let path = system_file("nvml.dll").ok_or(NvmlError::LibraryNotFound)?;
     Nvml::builder().lib_path(path.as_os_str()).init()
 }
 
-fn nvml_error(error: &NvmlError) -> CollectorError {
+pub fn nvml_error(error: &NvmlError) -> CollectorError {
     let detail = error.to_string();
     match error {
         NvmlError::NotSupported => {
@@ -224,7 +232,7 @@ pub fn nvml() -> ProbeResult {
 }
 
 /// Confirma que a biblioteca existe e tem o ponto de entrada esperado, sem
-/// inicializá-la. A leitura de sensores é da Fase 3.
+/// inicializá-la.
 fn entry_point(dll: &str, symbol: &std::ffi::CStr, missing: &str) -> ProbeResult {
     // SAFETY: biblioteca assinada, instalada pelo driver em `System32`.
     let library = unsafe { Library::load_with_flags(dll, LOAD_LIBRARY_SEARCH_SYSTEM32) };
@@ -233,7 +241,9 @@ fn entry_point(dll: &str, symbol: &std::ffi::CStr, missing: &str) -> ProbeResult
     };
     // SAFETY: o símbolo é apenas localizado, nunca chamado.
     match unsafe { library.get::<unsafe extern "C" fn()>(symbol) } {
-        Ok(_) => ProbeResult::partial("biblioteca presente; sensores ainda não consultados"),
+        Ok(_) => ProbeResult::partial(
+            "biblioteca presente; o aplicativo usa os dados que o driver repassa ao Windows",
+        ),
         Err(_) => ProbeResult::error("biblioteca presente, mas incompatível"),
     }
 }

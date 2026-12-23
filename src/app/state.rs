@@ -100,8 +100,9 @@ impl AppState {
     }
 
     /// Estado de uma leitura dinâmica, considerando sua idade.
-    pub fn status(&self, collector: &str, sample: &MetricSample) -> SampleStatus {
-        let info = self.collectors.iter().find(|info| info.id == collector);
+    pub fn status(&self, sample: &MetricSample) -> SampleStatus {
+        let owner = self.store.owner(&sample.device, sample.metric);
+        let info = self.collectors.iter().find(|info| Some(info.id) == owner);
         match info.and_then(|info| self.interval(*info)) {
             Some(interval) => effective_status(sample, interval, Utc::now()),
             None => sample.status(),
@@ -171,10 +172,9 @@ impl AppState {
     fn report_inventory(&self) -> BTreeMap<String, BTreeMap<&'static str, String>> {
         let mut inventory: BTreeMap<String, BTreeMap<_, _>> = BTreeMap::new();
         for sample in self.store.snapshot() {
-            // O nome do volume é escolhido pelo usuário.
-            let personal = sample.metric.is_sensitive() || sample.metric == metric::VOLUME_NAME;
-            // A carga de cada thread não identifica nada e ocuparia dezenas de linhas.
-            if personal || sample.device.0.starts_with("cpu0/") {
+            // A carga de cada thread ocuparia dezenas de linhas sem ajudar.
+            let thread_load = sample.metric == metric::CPU_USAGE && sample.device != DeviceId::CPU;
+            if sample.metric.is_sensitive() || thread_load {
                 continue;
             }
             let value = match sample.outcome() {

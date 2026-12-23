@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use chrono::{DateTime, TimeDelta, Utc};
 
-use crate::core::metrics::{DeviceId, Metric, MetricSample, SampleStatus};
+use crate::core::metrics::{DeviceId, Metric, MetricSample, Outcome, SampleStatus, Value};
 
 /// Ponto do histórico. `None` marca uma lacuna, e não um zero.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -90,7 +90,12 @@ impl MetricStore {
             owner: Some(owner),
             points: VecDeque::new(),
         });
+        // Textos não têm histórico; uma falha de leitura entra como lacuna.
+        let is_text = matches!(sample.outcome(), Outcome::Value(Value::Text(_)));
         series.latest = sample;
+        if is_text {
+            return;
+        }
         series.points.push_back(point);
         trim(&mut series.points, self.retention);
     }
@@ -119,6 +124,11 @@ impl MetricStore {
         let mut all: Vec<_> = self.series.values().map(|s| &s.latest).collect();
         all.sort_by(|a, b| (&a.device, a.metric).cmp(&(&b.device, b.metric)));
         all
+    }
+
+    /// Coletor que atualiza a leitura; `None` para inventário.
+    pub fn owner(&self, device: &DeviceId, metric: Metric) -> Option<&'static str> {
+        self.series.get(&(device.clone(), metric))?.owner
     }
 
     pub fn latest(&self, device: &DeviceId, metric: Metric) -> Option<&MetricSample> {

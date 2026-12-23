@@ -6,9 +6,12 @@
 mod app_usage;
 mod batch;
 mod cpu;
+mod drive_activity;
 mod gpu;
 mod memory;
 mod motherboard;
+mod network;
+mod power;
 mod storage;
 mod system;
 
@@ -29,7 +32,20 @@ pub struct CollectorInfo {
     pub default_interval: Option<Duration>,
 }
 
+/// Espera antes da primeira leitura de uma taxa, que exige duas coletas.
+const WARM_UP: Duration = Duration::from_millis(250);
+
 impl CollectorInfo {
+    /// Coletor periódico. `interval` é o padrão e o mínimo.
+    const fn every(id: &'static str, name: &'static str, interval: Duration) -> Self {
+        Self {
+            id,
+            name,
+            min_interval: interval,
+            default_interval: Some(interval),
+        }
+    }
+
     /// Coletor de dados que não mudam durante a execução.
     const fn fixed(id: &'static str, name: &'static str) -> Self {
         Self {
@@ -70,9 +86,12 @@ pub fn all() -> Vec<Box<dyn Collector>> {
         Box::new(system::SystemCollector),
         Box::new(cpu::CpuCollector::default()),
         Box::new(memory::MemoryCollector::default()),
-        Box::new(gpu::GpuCollector),
+        Box::new(gpu::GpuCollector::default()),
         Box::new(motherboard::MotherboardCollector),
         Box::new(storage::StorageCollector),
+        Box::new(drive_activity::DriveActivityCollector::default()),
+        Box::new(network::NetworkCollector::default()),
+        Box::new(power::PowerCollector),
         Box::new(app_usage::AppUsageCollector::default()),
     ]
 }

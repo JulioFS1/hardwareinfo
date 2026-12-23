@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 
 use chrono::{DateTime, Local, TimeDelta, Utc};
-use eframe::egui::{Align2, Painter, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
+use eframe::egui::{Align2, Id, Painter, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 use super::theme::{self, palette};
 use crate::{app::format, core::metrics::Unit, monitoring::history::Point};
@@ -19,6 +19,12 @@ impl Scale {
     fn x(&self, at: DateTime<Utc>) -> f32 {
         let age = (self.end - at).as_seconds_f32() / self.window.as_seconds_f32();
         self.rect.right() - age * self.rect.width()
+    }
+
+    fn at(&self, x: f32) -> DateTime<Utc> {
+        let age = (self.rect.right() - x) / self.rect.width();
+        let seconds = f64::from(age) * self.window.as_seconds_f64();
+        self.end - TimeDelta::milliseconds((seconds * 1e3) as i64)
     }
 
     fn y(&self, value: f64) -> f32 {
@@ -71,40 +77,82 @@ fn largest_regular_gap(points: &VecDeque<Point>) -> TimeDelta {
     (median * 3).max(TimeDelta::seconds(3))
 }
 
-/// Miniatura sem eixos, para os indicadores do dashboard. Mostra os últimos
-/// 60 segundos em escala de 0 a 100 %.
-pub fn sparkline(painter: &Painter, rect: Rect, points: &VecDeque<Point>) {
+/// Topo da escala: 100 para percentuais e, nas demais unidades, um número
+/// redondo acima do maior valor.
+fn ceiling(points: &VecDeque<Point>, unit: Unit) -> f64 {
+    if unit == Unit::Percent {
+        return 100.0;
+    }
+    let values = points.iter().filter_map(|p| p.value);
+    let max = values.fold(0.0, f64::max);
+    // Memória usa múltiplos de 1024, para que os rótulos fiquem redondos.
+    let base = if unit == Unit::Bytes {
+        1024f64.powi(max.max(1.0).log(1024.0) as i32)
+    } else {
+        1.0
+    };
+    round_up(max / base) * base
+}
+
+/// Próximo valor da sequência 1, 2, 4, 5, 8, 10 vezes uma potência de dez.
+/// Todos se dividem em quatro marcas de leitura fácil.
+fn round_up(value: f64) -> f64 {
+    if value <= 1.0 {
+        return 1.0;
+    }
+    let power = 10f64.powi(value.log10().floor() as i32);
+    let steps = [1.0, 2.0, 4.0, 5.0, 8.0, 10.0];
+    let step = steps.into_iter().find(|s| s * power >= value);
+    step.unwrap_or(10.0) * power
+}
+
+/// Miniatura sem eixos, para os indicadores do dashboard, com os últimos 60
+/// segundos.
+pub fn sparkline(painter: &Painter, rect: Rect, points: &VecDeque<Point>, unit: Unit) {
     let scale = Scale {
         rect,
         end: points.back().map_or_else(Utc::now, |p| p.at),
         window: TimeDelta::seconds(60),
-        max: 100.0,
+        max: ceiling(points, unit),
     };
     scale.paint(painter, points, 1.5);
 }
 
-/// Gráfico de percentual com eixos e leitura sob o cursor.
-pub fn percent_history(ui: &mut Ui, points: &VecDeque<Point>, window: TimeDelta, height: f32) {
-    const LEFT: f32 = 44.0;
+/// Instante sob o cursor, compartilhado entre os gráficos da página.
+fn shared_cursor() -> Id {
+    Id::unique("cursor dos gráficos")
+}
+
+/// Gráfico com eixos e leitura sob o cursor.
+pub fn history(ui: &mut Ui, points: &VecDeque<Point>, window: TimeDelta, height: f32, unit: Unit) {
     const BOTTOM: f32 = 20.0;
     let p = palette(ui);
     let size = vec2(ui.available_width(), height);
     let (area, response) = ui.allocate_exact_size(size, Sense::hover());
-    let rect = Rect::from_min_max(area.min + vec2(LEFT, 6.0), area.max - vec2(1.0, BOTTOM));
+    let left = if unit == Unit::Percent { 44.0 } else { 78.0 };
+    let rect = Rect::from_min_max(area.min + vec2(left, 6.0), area.max - vec2(1.0, BOTTOM));
     let painter = ui.painter_at(area);
     let scale = Scale {
         rect,
         end: points.back().map_or_else(Utc::now, |p| p.at),
         window,
-        max: 100.0,
+        max: ceiling(points, unit),
     };
-    for value in [0.0, 25.0, 50.0, 75.0, 100.0] {
+    // Um gráfico baixo não comporta cinco rótulos.
+    let marks = if height < 150.0 { 2 } else { 4 };
+    for mark in 0..=marks {
+        let value = scale.max * f64::from(mark) / f64::from(marks);
+        let label = match unit {
+            Unit::Percent => format!("{value:.0}%"),
+            unit => format::number(value, unit),
+        };
         let y = scale.y(value);
         painter.hline(rect.x_range(), y, Stroke::new(1.0, p.border));
+        let position = pos2(rect.left() - 7.0, y);
         painter.text(
-            pos2(rect.left() - 7.0, y),
+            position,
             Align2::RIGHT_CENTER,
-            format!("{value:.0}%"),
+            label,
             theme::mono(11.0),
             p.muted,
         );
@@ -120,17 +168,27 @@ pub fn percent_history(ui: &mut Ui, points: &VecDeque<Point>, window: TimeDelta,
     }
     scale.paint(&painter, points, 2.0);
 
-    let Some(cursor) = response.hover_pos().filter(|c| rect.contains(*c)) else {
+    // Vale o quadro atual ou o anterior: os gráficos acima do cursor já foram
+    // desenhados quando ele é lido.
+    let frame = ui.ctx().cumulative_frame_nr();
+    let hovered = response.hover_pos().filter(|c| rect.contains(*c));
+    if let Some(cursor) = hovered {
+        let at = scale.at(cursor.x);
+        ui.data_mut(|d| d.insert_temp(shared_cursor(), (frame, at)));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(100));
+    }
+    let shared: Option<(u64, DateTime<Utc>)> = ui.data(|d| d.get_temp(shared_cursor()));
+    let Some((_, at)) = shared.filter(|(seen, _)| frame - seen <= 1) else {
         return;
     };
-    let distance = |point: &&Point| ((scale.x(point.at) - cursor.x).abs() * 100.0) as i64;
     let visible = points.iter().filter(|p| scale.x(p.at) >= rect.left());
-    let Some(point) = visible.min_by_key(distance) else {
+    let Some(point) = visible.min_by_key(|point| (point.at - at).abs()) else {
         return;
     };
     let x = scale.x(point.at);
     // Longe de qualquer leitura não há o que mostrar.
-    if (x - cursor.x).abs() > 24.0 {
+    if (x - scale.x(at)).abs() > 24.0 {
         return;
     }
     painter.vline(x, rect.y_range(), Stroke::new(1.0, p.muted));
@@ -138,10 +196,44 @@ pub fn percent_history(ui: &mut Ui, points: &VecDeque<Point>, window: TimeDelta,
         Some(value) => {
             let center = pos2(x, scale.y(value));
             painter.circle(center, 4.0, theme::CYAN, Stroke::new(2.0, p.surface));
-            format::number(value, Unit::Percent)
+            format::number(value, unit)
         }
         None => "Sem leitura".into(),
     };
-    let time = point.at.with_timezone(&Local).format("%H:%M:%S");
-    response.on_hover_text_at_pointer(format!("{value}\n{time}"));
+    if hovered.is_some() {
+        let time = point.at.with_timezone(&Local).format("%H:%M:%S");
+        response.on_hover_text_at_pointer(format!("{value}\n{time}"));
+        return;
+    }
+    // Nos outros gráficos, o valor acompanha a linha, do lado que couber.
+    let (align, offset) = if x > rect.center().x {
+        (Align2::RIGHT_TOP, -8.0)
+    } else {
+        (Align2::LEFT_TOP, 8.0)
+    };
+    let galley = painter.layout_no_wrap(value, theme::mono(12.0), p.text);
+    let label = align.anchor_size(pos2(x + offset, rect.top()), galley.size());
+    painter.rect_filled(label.expand(3.0), 0.0, p.surface);
+    painter.galley(label.min, galley, p.text);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scales_end_on_round_numbers_above_the_data() {
+        let points = |value| {
+            VecDeque::from([Point {
+                at: Utc::now(),
+                value,
+            }])
+        };
+        assert_eq!(ceiling(&points(Some(3.0)), Unit::Percent), 100.0);
+        assert_eq!(ceiling(&points(Some(5_100.0)), Unit::Megahertz), 8_000.0);
+        assert_eq!(ceiling(&points(Some(41.0)), Unit::Celsius), 50.0);
+        assert_eq!(ceiling(&points(None), Unit::Watt), 1.0);
+        let gib = 1024f64.powi(3);
+        assert_eq!(ceiling(&points(Some(14.1 * gib)), Unit::Bytes), 20.0 * gib);
+    }
 }

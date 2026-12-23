@@ -9,6 +9,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use super::watch::Watch;
+
 pub const INTERVAL_CHOICES: [u64; 6] = [1, 2, 5, 10, 30, 60];
 pub const HISTORY_CHOICES: [u32; 4] = [5, 15, 30, 60];
 pub const SCALE_CHOICES: [f32; 5] = [0.9, 1.0, 1.1, 1.25, 1.5];
@@ -31,6 +33,8 @@ pub struct Settings {
     pub history_minutes: u32,
     /// Intervalo de coleta, em segundos, por identificador do coletor.
     pub intervals: HashMap<String, u64>,
+    /// Indicadores da página de monitoramento.
+    pub watched: Vec<Watch>,
 }
 
 impl Default for Settings {
@@ -41,6 +45,7 @@ impl Default for Settings {
             sidebar_collapsed: false,
             history_minutes: 5,
             intervals: HashMap::new(),
+            watched: Watch::defaults(),
         }
     }
 }

@@ -4,6 +4,7 @@ use super::{Commit, FirmwareState};
 use crate::core::{
     error::CollectorError,
     hardware::{CpuTopology, DriveInfo, Field, GpuInfo},
+    telemetry::{CpuReadings, DriveActivity, GpuReadings, NetworkAdapter, PowerState},
 };
 
 fn missing<T>() -> Field<T> {
@@ -42,5 +43,47 @@ pub fn firmware_state() -> FirmwareState {
         secure_boot: missing(),
         tpm: missing(),
         chipset: missing(),
+    }
+}
+pub fn network() -> Field<Vec<NetworkAdapter>> {
+    missing()
+}
+pub fn power_state() -> Field<PowerState> {
+    missing()
+}
+
+pub struct CpuSensors;
+
+impl CpuSensors {
+    pub fn open() -> Self {
+        Self
+    }
+    pub fn read(&self) -> CpuReadings {
+        CpuReadings {
+            clocks: missing(),
+            package_watts: missing(),
+        }
+    }
+}
+
+pub struct GpuSensors;
+
+impl GpuSensors {
+    pub fn open() -> Self {
+        Self
+    }
+    pub fn read(&self) -> Field<Vec<GpuReadings>> {
+        missing()
+    }
+}
+
+pub struct DriveSensors;
+
+impl DriveSensors {
+    pub fn open() -> Self {
+        Self
+    }
+    pub fn read(&self) -> Field<Vec<DriveActivity>> {
+        missing()
     }
 }

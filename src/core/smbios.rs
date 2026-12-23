@@ -50,7 +50,7 @@ impl Structure<'_> {
 }
 
 fn is_placeholder(text: &str) -> bool {
-    const PLACEHOLDERS: [&str; 11] = [
+    const PLACEHOLDERS: [&str; 12] = [
         "",
         "to be filled by o.e.m.",
         "default string",
@@ -62,6 +62,7 @@ fn is_placeholder(text: &str) -> bool {
         "unknown",
         "none",
         "n/a",
+        "x.x",
     ];
     PLACEHOLDERS.contains(&text.to_lowercase().as_str())
 }

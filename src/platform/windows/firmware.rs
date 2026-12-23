@@ -19,7 +19,7 @@ use crate::{
     core::{
         compat::ProbeResult,
         error::CollectorError,
-        hardware::{Field, provided},
+        hardware::{Field, PciId, chipset_name, provided},
         smbios::RawSmbios,
     },
     platform::FirmwareState,
@@ -133,8 +133,8 @@ fn tpm() -> Field<&'static str> {
     }
 }
 
-/// O chipset é identificado pela ponte ISA/LPC do barramento PCI, com o nome
-/// que o driver instalado dá a ela.
+/// O chipset é identificado pela ponte ISA/LPC do barramento PCI. Fora da
+/// tabela, vale o nome que o driver instalado dá a ela.
 fn chipset() -> Field<String> {
     /// Classe PCI 06h (ponte), subclasse 01h (ISA).
     const ISA_BRIDGE: &str = "CC_0601";
@@ -143,5 +143,10 @@ fn chipset() -> Field<String> {
         let ids = node.texts(&DEVPKEY_Device_HardwareIds);
         ids.iter().any(|id| id.contains(ISA_BRIDGE))
     });
-    provided(bridge.and_then(|(_, node)| node.text(&DEVPKEY_Device_DeviceDesc)))
+    provided(bridge.and_then(|(instance, node)| {
+        let known = PciId::parse(instance).and_then(|id| chipset_name(id.vendor, id.device));
+        known
+            .map(str::to_owned)
+            .or_else(|| node.text(&DEVPKEY_Device_DeviceDesc))
+    }))
 }

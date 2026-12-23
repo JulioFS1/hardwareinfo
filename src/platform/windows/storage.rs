@@ -7,32 +7,26 @@ use std::ffi::CStr;
 
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, HANDLE},
         Storage::FileSystem::{
             BusTypeAta, BusTypeNvme, BusTypeRAID, BusTypeSata, BusTypeSd, BusTypeSpaces,
-            BusTypeUsb, CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
-            GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
-            OPEN_EXISTING, STORAGE_BUS_TYPE,
+            BusTypeUsb, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives,
+            GetVolumeInformationW, STORAGE_BUS_TYPE,
         },
-        System::{
-            IO::DeviceIoControl,
-            Ioctl::{
-                DEVICE_SEEK_PENALTY_DESCRIPTOR, DISK_GEOMETRY_EX, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX,
-                IOCTL_STORAGE_GET_DEVICE_NUMBER, IOCTL_STORAGE_PREDICT_FAILURE,
-                IOCTL_STORAGE_QUERY_PROPERTY, NVMeDataTypeLogPage, PropertyStandardQuery,
-                ProtocolTypeNvme, STORAGE_DEVICE_DESCRIPTOR, STORAGE_DEVICE_NUMBER,
-                STORAGE_PREDICT_FAILURE, STORAGE_PROPERTY_ID, STORAGE_PROPERTY_QUERY,
-                STORAGE_PROTOCOL_DATA_DESCRIPTOR, STORAGE_PROTOCOL_SPECIFIC_DATA,
-                STORAGE_TEMPERATURE_DATA_DESCRIPTOR, StorageDeviceProperty,
-                StorageDeviceProtocolSpecificProperty, StorageDeviceSeekPenaltyProperty,
-                StorageDeviceTemperatureProperty,
-            },
+        System::Ioctl::{
+            DEVICE_SEEK_PENALTY_DESCRIPTOR, DISK_GEOMETRY_EX, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX,
+            IOCTL_STORAGE_GET_DEVICE_NUMBER, IOCTL_STORAGE_PREDICT_FAILURE,
+            IOCTL_STORAGE_QUERY_PROPERTY, NVMeDataTypeLogPage, PropertyStandardQuery,
+            ProtocolTypeNvme, STORAGE_DEVICE_DESCRIPTOR, STORAGE_DEVICE_NUMBER,
+            STORAGE_PREDICT_FAILURE, STORAGE_PROPERTY_ID, STORAGE_PROPERTY_QUERY,
+            STORAGE_PROTOCOL_DATA_DESCRIPTOR, STORAGE_PROTOCOL_SPECIFIC_DATA,
+            StorageDeviceProperty, StorageDeviceProtocolSpecificProperty,
+            StorageDeviceSeekPenaltyProperty,
         },
     },
     core::HSTRING,
 };
 
-use super::{collector_error, read, wide_to_string};
+use super::{device_io::Handle, read, wide_to_string};
 use crate::core::{
     compat::ProbeResult,
     drive_health::Health,
@@ -44,62 +38,11 @@ use crate::core::{
 /// possíveis lacunas depois de remoções.
 const MAX_DRIVES: u32 = 32;
 
-/// Disco ou volume aberto só para consulta de propriedades.
-struct Handle(HANDLE);
+/// Acesso zero: só propriedades, sem ler nem gravar dados.
+const PROPERTIES_ONLY: u32 = 0;
 
-impl Drop for Handle {
-    fn drop(&mut self) {
-        // SAFETY: o identificador é válido e só é fechado aqui.
-        unsafe {
-            let _ = CloseHandle(self.0);
-        }
-    }
-}
-
-impl Handle {
-    fn open(path: &str) -> Option<Self> {
-        let path = HSTRING::from(path);
-        // SAFETY: `path` vive durante a chamada; acesso zero.
-        unsafe {
-            CreateFileW(
-                &path,
-                0,
-                FILE_SHARE_READ | FILE_SHARE_WRITE,
-                None,
-                OPEN_EXISTING,
-                FILE_FLAGS_AND_ATTRIBUTES(0),
-                None,
-            )
-        }
-        .ok()
-        .map(Self)
-    }
-
-    /// Envia `input` e devolve só os bytes preenchidos pelo driver.
-    fn control(&self, code: u32, input: &[u8]) -> Field<Vec<u8>> {
-        let mut buffer = vec![0u8; 1024];
-        let mut returned = 0;
-        // SAFETY: entrada e saída são válidas, com os tamanhos corretos.
-        unsafe {
-            DeviceIoControl(
-                self.0,
-                code,
-                (!input.is_empty()).then_some(input.as_ptr().cast()),
-                input.len() as u32,
-                Some(buffer.as_mut_ptr().cast()),
-                buffer.len() as u32,
-                Some(&mut returned),
-                None,
-            )
-        }
-        .map_err(|e| collector_error(&e))?;
-        buffer.truncate(returned as usize);
-        Ok(buffer)
-    }
-
-    fn property(&self, property: STORAGE_PROPERTY_ID) -> Field<Vec<u8>> {
-        self.control(IOCTL_STORAGE_QUERY_PROPERTY, &property_query(property, &[]))
-    }
+fn property(drive: &Handle, property: STORAGE_PROPERTY_ID) -> Field<Vec<u8>> {
+    drive.control(IOCTL_STORAGE_QUERY_PROPERTY, &property_query(property, &[]))
 }
 
 /// Monta uma `STORAGE_PROPERTY_QUERY` seguida dos parâmetros adicionais.
@@ -116,7 +59,12 @@ fn property_query(property: STORAGE_PROPERTY_ID, parameters: &[u32]) -> Vec<u8> 
 
 fn open_drives() -> Vec<(u32, Handle)> {
     (0..MAX_DRIVES)
-        .filter_map(|i| Some((i, Handle::open(&format!(r"\\.\PhysicalDrive{i}"))?)))
+        .filter_map(|i| {
+            Some((
+                i,
+                Handle::open(&format!(r"\\.\PhysicalDrive{i}"), PROPERTIES_ONLY).ok()?,
+            ))
+        })
         .collect()
 }
 
@@ -143,7 +91,7 @@ struct Identity {
 }
 
 fn identify(drive: &Handle) -> Field<Identity> {
-    let buffer = drive.property(StorageDeviceProperty)?;
+    let buffer = property(drive, StorageDeviceProperty)?;
     // SAFETY: estrutura preenchida pelo Windows para esta propriedade.
     let d = provided(unsafe { read::<STORAGE_DEVICE_DESCRIPTOR>(&buffer) })?;
     let text = |offset: u32| {
@@ -203,7 +151,7 @@ pub fn drives() -> Field<Vec<DriveInfo>> {
 }
 
 fn rotational(drive: &Handle) -> Field<bool> {
-    let buffer = drive.property(StorageDeviceSeekPenaltyProperty)?;
+    let buffer = property(drive, StorageDeviceSeekPenaltyProperty)?;
     // Lido por deslocamento: um booleano inválido em Rust seria indefinido.
     const OFFSET: usize = std::mem::offset_of!(DEVICE_SEEK_PENALTY_DESCRIPTOR, IncursSeekPenalty);
     provided(buffer.get(OFFSET).map(|b| *b != 0))
@@ -275,7 +223,7 @@ fn volumes() -> Vec<(u32, VolumeInfo)> {
             let kind = unsafe { GetDriveTypeW(&root) };
             // Unidades de rede e ópticas não pertencem a um disco local.
             [REMOVABLE, FIXED].contains(&kind).then_some(())?;
-            let volume = Handle::open(&format!(r"\\.\{letter}:"))?;
+            let volume = Handle::open(&format!(r"\\.\{letter}:"), PROPERTIES_ONLY).ok()?;
             let buffer = volume.control(IOCTL_STORAGE_GET_DEVICE_NUMBER, &[]).ok()?;
             // SAFETY: estrutura preenchida pelo Windows para este código.
             let number = unsafe { read::<STORAGE_DEVICE_NUMBER>(&buffer) }?;
@@ -334,32 +282,24 @@ pub fn identity() -> ProbeResult {
     }
 }
 
-fn read_temperature(drive: &Handle) -> Option<i16> {
-    let buffer = drive.property(StorageDeviceTemperatureProperty).ok()?;
-    // SAFETY: estrutura preenchida pelo Windows para esta propriedade.
-    let data = unsafe { read::<STORAGE_TEMPERATURE_DATA_DESCRIPTOR>(&buffer) }?;
-    // Alguns controladores respondem com zero ou mínimo quando não há sensor.
-    let celsius = data.TemperatureInfo[0].Temperature;
-    (data.InfoCount > 0 && celsius != 0 && celsius != i16::MIN).then_some(celsius)
-}
-
 pub fn temperature() -> ProbeResult {
     let drives = open_drives();
     let readings: Vec<String> = drives
         .iter()
-        .filter_map(|(_, drive)| read_temperature(drive))
+        .filter_map(|(_, drive)| {
+            let bus = identify(drive).ok().map(|identity| identity.bus);
+            // A mesma leitura da página de armazenamento.
+            health(drive, bus).ok()?.celsius
+        })
         .map(|celsius| format!("{celsius} °C"))
         .collect();
+    let detail = readings.join(", ");
     if readings.is_empty() {
         ProbeResult::unsupported("nenhum disco informou temperatura")
     } else if readings.len() < drives.len() {
-        let detail = readings.join(", ");
-        ProbeResult::partial(format!(
-            "{} de {} discos: {detail}",
-            readings.len(),
-            drives.len()
-        ))
+        let (read, total) = (readings.len(), drives.len());
+        ProbeResult::partial(format!("{read} de {total} discos: {detail}"))
     } else {
-        ProbeResult::ok(readings.join(", "))
+        ProbeResult::ok(detail)
     }
 }

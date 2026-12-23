@@ -4,7 +4,7 @@ use eframe::egui::{Align2, Pos2, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use super::{
     theme::{self, palette},
-    widgets::{GAP, panel, properties, usage_panel},
+    widgets::{GAP, panel, properties, trend_panel},
 };
 use crate::{
     app::state::AppState,
@@ -31,7 +31,7 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
     ui.spacing_mut().item_spacing.y = GAP;
     let device = DeviceId::MEMORY;
     let usage = metric::MEM_USAGE;
-    usage_panel(ui, state, "Utilização", "memory", &device, usage);
+    trend_panel(ui, state, "Utilização", &device, usage, 190.0);
     let slots = state.store.devices("memory/slot");
     if !slots.is_empty() {
         panel(ui, "Slots", |ui| {

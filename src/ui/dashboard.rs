@@ -6,45 +6,52 @@ use super::{
     charts,
     icons::{self, Icon},
     theme::{self, palette},
-    widgets::{self, GAP, headline, health, panel, properties, status_row},
+    widgets::{self, GAP, Level, headline, health, panel, properties, status_row, volumes},
 };
 use crate::{
     app::{navigation::Page, state::AppState},
-    core::metrics::{DeviceId, Metric, metric},
+    core::metrics::{DeviceId, Metric, MetricSample, Outcome, metric},
+    monitoring::scheduler::Health,
 };
 
 struct Tile {
     label: &'static str,
     icon: &'static Icon,
-    /// Coletor, componente e métrica; `None` enquanto não há coletor.
-    source: Option<(&'static str, DeviceId, Metric)>,
+    device: DeviceId,
+    metric: Metric,
 }
 
 fn tiles() -> [Tile; 8] {
-    let tile = |label, icon, source| Tile {
+    let tile = |label, icon, device: &DeviceId, metric| Tile {
         label,
         icon,
-        source,
+        device: device.clone(),
+        metric,
     };
-    let gpu = icons::for_page(Page::Gpu);
-    let memory = icons::for_page(Page::Memory);
+    let (cpu, ram) = (&DeviceId::CPU, &DeviceId::MEMORY);
+    // A primeira placa; a página de vídeo mostra todas.
+    let gpu = &DeviceId::numbered("gpu", 0);
+    let gpu_icon = icons::for_page(Page::Gpu);
+    let ram_icon = icons::for_page(Page::Memory);
     [
+        tile("Uso da CPU", &icons::CPU, cpu, metric::CPU_USAGE),
+        tile("Clock médio da CPU", &icons::CPU, cpu, metric::CPU_CLOCK),
         tile(
-            "Uso da CPU",
-            &icons::CPU,
-            Some(("cpu", DeviceId::CPU, metric::CPU_USAGE)),
+            "Temperatura da CPU",
+            &icons::SENSORS,
+            cpu,
+            metric::CPU_TEMPERATURE,
         ),
-        tile("Uso da GPU", gpu, None),
+        tile("Uso da memória", ram_icon, ram, metric::MEM_USAGE),
+        tile("Uso da GPU", gpu_icon, gpu, metric::GPU_USAGE),
+        tile("Clock da GPU", gpu_icon, gpu, metric::GPU_CLOCK),
         tile(
-            "Uso da memória",
-            memory,
-            Some(("memory", DeviceId::MEMORY, metric::MEM_USAGE)),
+            "Temperatura da GPU",
+            &icons::SENSORS,
+            gpu,
+            metric::GPU_TEMPERATURE,
         ),
-        tile("Consumo", &icons::POWER, None),
-        tile("Temperatura da CPU", &icons::SENSORS, None),
-        tile("Temperatura da GPU", &icons::SENSORS, None),
-        tile("Clock da CPU", &icons::CPU, None),
-        tile("Clock da GPU", gpu, None),
+        tile("Consumo da GPU", &icons::POWER, gpu, metric::GPU_POWER),
     ]
 }
 
@@ -87,14 +94,34 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
                 properties(ui, state, &drive, &model, false);
             }
         });
-        panel(right, "Coletores", |ui| {
+        right.spacing_mut().item_spacing.y = GAP;
+        panel(right, "Espaço em disco", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            for (info, current) in state.collectors() {
-                let (level, label, detail) = health(current);
-                status_row(ui, level, info.name, label, &detail);
+            for drive in state.store.devices("storage") {
+                volumes(ui, state, &drive);
             }
         });
+        panel(right, "Coletores", |ui| collectors(ui, state));
     });
+}
+
+/// Resumo dos coletores: lista só os que têm algum problema.
+fn collectors(ui: &mut Ui, state: &AppState) {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let (working, others): (Vec<_>, Vec<_>) = state
+        .collectors()
+        .partition(|(_, health)| **health == Health::Running);
+    let summary = format!("{} em funcionamento", working.len());
+    let level = if others.is_empty() {
+        Level::Ok
+    } else {
+        Level::Neutral
+    };
+    status_row(ui, level, &summary, "", "");
+    for (info, current) in others {
+        let (level, label, detail) = health(current);
+        status_row(ui, level, info.name, label, &detail);
+    }
 }
 
 fn paint_tile(ui: &mut Ui, state: &AppState, tile: &Tile) {
@@ -115,24 +142,7 @@ fn paint_tile(ui: &mut Ui, state: &AppState, tile: &Tile) {
         p.muted,
     );
     let baseline = pos2(inner.left(), inner.top() + 23.0);
-    let Some((collector, device, name)) = &tile.source else {
-        painter.text(
-            baseline,
-            Align2::LEFT_TOP,
-            "—",
-            theme::mono_medium(22.0),
-            p.muted,
-        );
-        painter.text(
-            inner.left_bottom(),
-            Align2::LEFT_BOTTOM,
-            "Coletor previsto para a Fase 3",
-            theme::sans(12.0),
-            p.muted,
-        );
-        return;
-    };
-    let (value, warning) = headline(state, collector, device, *name);
+    let (value, warning) = headline(state, &tile.device, tile.metric);
     let color = if warning.is_some() { p.muted } else { p.text };
     painter.text(
         baseline,
@@ -141,6 +151,7 @@ fn paint_tile(ui: &mut Ui, state: &AppState, tile: &Tile) {
         theme::mono_medium(22.0),
         color,
     );
+    let sample = state.store.latest(&tile.device, tile.metric);
     if let Some(warning) = warning {
         painter.text(
             inner.left_bottom(),
@@ -149,13 +160,19 @@ fn paint_tile(ui: &mut Ui, state: &AppState, tile: &Tile) {
             theme::sans(12.0),
             p.muted,
         );
+        if let Some(Outcome::Missing { detail, .. }) = sample.map(MetricSample::outcome) {
+            response.on_hover_text_at_pointer(detail);
+        }
         return;
     }
+    let Some(unit) = sample.map(|s| s.unit) else {
+        return;
+    };
     let plot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - 24.0), inner.max);
-    if let Some(points) = state.store.points(device, *name) {
-        charts::sparkline(&painter, plot, points);
+    if let Some(points) = state.store.points(&tile.device, tile.metric) {
+        charts::sparkline(&painter, plot, points, unit);
     }
-    if let Some(stats) = state.store.stats(device, *name) {
-        response.on_hover_text(widgets::stats_text(stats));
+    if let Some(stats) = state.store.stats(&tile.device, tile.metric) {
+        response.on_hover_text_at_pointer(widgets::stats_text(stats, unit));
     }
 }

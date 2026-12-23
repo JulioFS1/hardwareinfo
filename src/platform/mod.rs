@@ -23,7 +23,11 @@ use windows::{self as cpu_source, self as inventory};
 use crate::core::{
     compat::Probe,
     hardware::{CpuTopology, DriveInfo, Field, GpuInfo},
+    telemetry::{NetworkAdapter, PowerState},
 };
+
+/// Sensores que mantêm consultas abertas entre as leituras.
+pub use inventory::{CpuSensors, DriveSensors, GpuSensors};
 
 /// Tempo acumulado de um processador lógico desde a inicialização. A unidade
 /// depende da plataforma, mas é a mesma nos dois campos.
@@ -94,4 +98,12 @@ pub fn gpus() -> Field<Vec<GpuInfo>> {
 
 pub fn drives() -> Field<Vec<DriveInfo>> {
     inventory::drives()
+}
+
+pub fn network() -> Field<Vec<NetworkAdapter>> {
+    inventory::network()
+}
+
+pub fn power_state() -> Field<PowerState> {
+    inventory::power_state()
 }

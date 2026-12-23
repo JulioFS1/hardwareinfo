@@ -92,13 +92,13 @@ impl Page {
             Self::System => "Sistema operacional e computador",
             Self::Cpu => "Identificação e utilização",
             Self::Memory => "Utilização, slots e módulos",
-            Self::Gpu => "Identificação de cada placa instalada",
+            Self::Gpu => "Sensores e identificação de cada placa",
             Self::Motherboard => "Placa-mãe e BIOS/UEFI",
-            Self::Storage => "Discos, volumes e estado de saúde",
+            Self::Storage => "Atividade, volumes e estado de saúde",
             Self::Sensors => "Temperaturas, tensões e ventoinhas",
             Self::Devices => "Inventário e gerenciamento de dispositivos",
             Self::Network => "Adaptadores e tráfego local",
-            Self::Power => "Alimentação e bateria",
+            Self::Power => "Alimentação, consumo e bateria",
             Self::Monitoring => "Indicadores em tempo real",
             Self::Fingerprint => "Assinatura técnica do hardware",
             Self::Reports => "Exportação de relatórios técnicos",
@@ -141,32 +141,6 @@ impl Page {
                 ],
                 &[ProbeId::Devices, ProbeId::Privileges],
             ),
-            // O roadmap não atribui fase a Rede nem a Energia (ver decisões).
-            Self::Network => plan(
-                3,
-                &[
-                    "Adaptadores, endereços e velocidade do link",
-                    "Taxas de download e upload",
-                    "Sinal Wi-Fi",
-                ],
-                &[ProbeId::Sysinfo, ProbeId::Wmi],
-            ),
-            Self::Power => plan(
-                3,
-                &[
-                    "Fonte de energia e nível da bateria",
-                    "Capacidade de projeto, desgaste e ciclos",
-                ],
-                &[ProbeId::Power, ProbeId::Wmi],
-            ),
-            Self::Monitoring => plan(
-                3,
-                &[
-                    "Escolha dos indicadores acompanhados",
-                    "Gráficos comparativos entre componentes",
-                ],
-                &[ProbeId::Sysinfo, ProbeId::Pdh, ProbeId::GpuCounters],
-            ),
             Self::Fingerprint => plan(
                 6,
                 &[
@@ -190,6 +164,9 @@ impl Page {
             | Self::Gpu
             | Self::Motherboard
             | Self::Storage
+            | Self::Network
+            | Self::Power
+            | Self::Monitoring
             | Self::Diagnostics
             | Self::Settings => None,
         }

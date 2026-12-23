@@ -3,19 +3,27 @@
 //! Tudo aqui é somente leitura e funciona sem elevação; quando a elevação
 //! faria diferença, o resultado diz isso.
 
+mod battery;
 mod cpu;
+mod device_io;
 mod devnode;
 mod firmware;
 mod gpu;
+mod gpu_sensors;
+mod network;
 mod perf;
 mod registry;
 mod storage;
 mod system;
 mod wmi_probe;
 
+pub use battery::power_state;
 pub use cpu::{cpu_microcode, cpu_nominal_mhz, cpu_times, cpu_topology};
 pub use firmware::{firmware_state, smbios};
 pub use gpu::gpus;
+pub use gpu_sensors::GpuSensors;
+pub use network::network;
+pub use perf::{CpuSensors, DriveSensors};
 pub use storage::drives;
 pub use system::memory_commit;
 
@@ -67,6 +75,12 @@ pub fn probes() -> Vec<Probe> {
             "Contadores de desempenho",
             "Clock efetivo da CPU",
             perf::cpu_counters,
+        ),
+        probe(
+            ProbeId::EnergyMeter,
+            "Medidor de energia",
+            "Consumo do processador",
+            perf::energy_meter,
         ),
         probe(
             ProbeId::GpuCounters,
