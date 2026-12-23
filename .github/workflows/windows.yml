@@ -1,11 +1,12 @@
-# Testa no Windows e, em tags de versão, publica o executável em um release.
+# Testa no Windows e anexa o executável a cada release publicado.
 name: windows
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -26,11 +27,16 @@ jobs:
         with:
           name: hardware-monitor
           path: target/release/hardware-monitor.exe
-      - name: Publicar release
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Confere que o programa inicia e responde neste Windows.
+      - name: Diagnóstico
+        shell: bash
+        run: |
+          target/release/hardware-monitor.exe --diagnostico diagnostico.json
+          cat diagnostico.json
+      - name: Anexar ao release
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
         shell: bash
-        run: >
-          gh release create "$GITHUB_REF_NAME" target/release/hardware-monitor.exe
-          --verify-tag --title "Hardware Monitor $GITHUB_REF_NAME" --notes-file docs/FASE-1.md
+        run: gh release upload "$TAG" target/release/hardware-monitor.exe --clobber
