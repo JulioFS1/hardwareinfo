@@ -66,9 +66,8 @@ pub fn cpu_nominal_mhz() -> Field<u32> {
 /// quatro mais altos em processadores Intel e nos mais baixos em alguns AMD.
 pub fn cpu_microcode() -> Field<u32> {
     let bytes = registry::binary(REGISTRY_KEY, "Update Revision")?;
-    let words = bytes.chunks_exact(4).rev();
-    let mut words = words.filter_map(|b| b.try_into().ok().map(u32::from_le_bytes));
-    provided(words.find(|w| *w != 0))
+    let words = bytes.as_chunks::<4>().0.iter().rev();
+    provided(words.map(|b| u32::from_le_bytes(*b)).find(|w| *w != 0))
 }
 
 pub fn cpu_topology() -> Field<CpuTopology> {

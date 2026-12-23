@@ -87,7 +87,7 @@ impl Health {
     pub fn from_ata(failing: bool, sector: &[u8]) -> Self {
         let table = sector.get(2..362).unwrap_or_default();
         let raw = |id: u8| {
-            let entry = table.chunks_exact(12).find(|a| a[0] == id)?;
+            let entry = table.as_chunks::<12>().0.iter().find(|a| a[0] == id)?;
             let value = entry[5..11].iter().rev();
             Some(value.fold(0u64, |acc, b| acc << 8 | u64::from(*b)))
         };
