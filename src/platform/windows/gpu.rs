@@ -10,6 +10,9 @@ use windows::Win32::Graphics::Dxgi::{
 use super::{failure, wide_to_string};
 use crate::core::compat::ProbeResult;
 
+/// Identificador PCI usado pelos adaptadores virtuais da Microsoft.
+const MICROSOFT: u32 = 0x1414;
+
 pub fn dxgi() -> ProbeResult {
     // SAFETY: chamadas COM comuns; as interfaces são liberadas ao sair.
     let adapters = unsafe {
@@ -25,8 +28,11 @@ pub fn dxgi() -> ProbeResult {
             let Ok(desc) = adapter.GetDesc1() else {
                 continue;
             };
-            // Ignora o renderizador por software da Microsoft.
-            if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0.cast_unsigned() != 0 {
+            // Ignora o renderizador por software da Microsoft, que nem sempre traz
+            // a marca de software.
+            if desc.VendorId == MICROSOFT
+                || desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0.cast_unsigned() != 0
+            {
                 continue;
             }
             let name = wide_to_string(&desc.Description);
