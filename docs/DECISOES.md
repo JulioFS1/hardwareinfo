@@ -1,8 +1,8 @@
 # Registro de decisões técnicas
 
-1. **Sem driver de kernel.** Temperatura do pacote da CPU, Vcore, consumo da CPU e ventoinhas da placa-mãe exigem acesso a MSRs ou ao Super I/O. O Windows só permite isso a drivers de kernel, que a seção 8 restringe. O aplicativo os mostra como "Não suportado". Precisa ser reavaliado antes da Fase 3.
+1. **Sem driver de kernel.** Temperatura do pacote da CPU, Vcore, consumo da CPU e ventoinhas da placa-mãe exigem acesso a MSRs ou ao Super I/O. O Windows só permite isso a drivers de kernel, que a seção 8 restringe. O aplicativo os mostra como "Não suportado". O consumo é exceção: ver a decisão 18.
 2. **Uso de CPU lido do kernel.** No teste sem contadores de desempenho, a `sysinfo` devolveu 0 % em vez de erro. A leitura passou a usar `NtQuerySystemInformation`, que informa a falha. Cobre um grupo de até 64 threads.
-3. **Clock da CPU adiado para a Fase 3.** A frequência da `sysinfo` no Windows não separa clock nominal de efetivo, o que a seção 3.2 proíbe confundir.
+3. **Clock da CPU por contadores de desempenho.** É o clock nominal de cada thread multiplicado pelo desempenho relativo que o processador mede. A frequência da `sysinfo` não separa clock nominal de efetivo, o que a seção 3.2 proíbe confundir.
 4. **egui com OpenGL (`glow`).** Executável e uso de memória menores que com `wgpu`. Depende de OpenGL 2.0 ou superior, presente nos drivers dos três fabricantes. Pode falhar em área de trabalho remota ou máquina virtual sem aceleração.
 5. **NVML por `nvml-wrapper`.** A Fase 1 usava quatro funções por `libloading`; a lista cresceu na Fase 2. A biblioteca é carregada pelo caminho completo de `System32` (decisão 6).
 6. **DLLs de fabricantes só de `System32`.** Evita executar uma DLL plantada na pasta do programa.
@@ -16,6 +16,12 @@
 14. **Saúde de discos sem acesso de escrita.** NVMe usa a página de log 02h e SATA usa `IOCTL_STORAGE_PREDICT_FAILURE`. Evita comandos ATA diretos, que exigem administrador.
 15. **"Sem alertas" em vez de "saudável".** Os indicadores do disco não garantem que ele não vai falhar.
 16. **Coletores só de inventário.** Placa-mãe e placas de vídeo são lidas uma vez e a thread termina.
+17. **Uso de GPU por motor pelos contadores do Windows.** Serve a qualquer fabricante. Em placas NVIDIA, o uso geral, os clocks, a temperatura, o consumo e as ventoinhas vêm da NVML. Com duas placas idênticas, o Windows não diz a qual a leitura pertence, então ela fica como "Não suportado".
+18. **Consumo da CPU pelo medidor de energia do Windows.** Alguns computadores expõem o contador "Energy Meter", que dispensa driver próprio e elevação. Onde ele não existe, o consumo aparece como "Não suportado".
+19. **Placas AMD e Intel pelos dados que o driver entrega ao Windows.** São os mesmos do Gerenciador de Tarefas: temperatura, ventoinha, clock da memória e consumo relativo. Evita integrar ADLX e a biblioteca da Intel sem hardware para testar.
+20. **Um gráfico por indicador, com cursor compartilhado.** Comparar componentes em um só gráfico exigiria sobrepor unidades diferentes. A escala de tempo é a mesma em todos.
+21. **"Não informado" separado de "Não suportado".** O primeiro vale quando a fonte respondeu e deixou o campo em branco.
+22. **Endereços IP e MAC fora do diagnóstico.** O MAC também fica oculto na tela até um clique.
 
 ## Bibliotecas
 

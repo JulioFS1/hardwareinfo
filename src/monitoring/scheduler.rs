@@ -36,6 +36,17 @@ pub enum Health {
     Stopped(String),
 }
 
+impl std::fmt::Display for Health {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Starting => f.write_str("iniciando"),
+            Self::Running => f.write_str("em funcionamento"),
+            Self::Failing(error) => write!(f, "falhando: {error}"),
+            Self::Stopped(reason) => write!(f, "encerrado: {reason}"),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum Event {
     Health(&'static str, Health),

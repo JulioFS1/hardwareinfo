@@ -104,6 +104,8 @@ pub struct CompatReport {
     pub os: String,
     pub cpu: String,
     pub probes: Vec<ProbeEntry>,
+    /// Situação de cada coletor.
+    pub collectors: BTreeMap<&'static str, String>,
     /// Leituras por componente, já formatadas.
     pub inventory: BTreeMap<String, BTreeMap<&'static str, String>>,
 }

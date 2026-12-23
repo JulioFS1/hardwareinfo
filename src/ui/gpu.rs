@@ -25,7 +25,7 @@ const USAGE: &[(&str, Metric)] = &[
     ("Decodificação de vídeo", metric::GPU_USAGE_DECODE),
     ("VRAM em uso", metric::GPU_VRAM_USED),
     ("Ocupação da VRAM", metric::GPU_VRAM_USAGE),
-    ("Memória compartilhada em uso", metric::GPU_SHARED_USED),
+    ("Compartilhada em uso", metric::GPU_SHARED_USED),
 ];
 
 const IDENTITY: &[(&str, Metric)] = &[

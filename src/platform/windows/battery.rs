@@ -33,10 +33,8 @@ pub fn power_state() -> Field<PowerState> {
             1 => Ok(true),
             _ => provided(None),
         },
-        batteries: interfaces()?
-            .iter()
-            .filter_map(|path| battery(path))
-            .collect(),
+        batteries: interfaces()
+            .map(|paths| paths.iter().filter_map(|path| battery(path)).collect()),
     })
 }
 

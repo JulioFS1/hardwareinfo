@@ -128,7 +128,7 @@ pub struct NetworkAdapter {
 #[derive(Debug, Clone)]
 pub struct PowerState {
     pub on_ac: Field<bool>,
-    pub batteries: Vec<Battery>,
+    pub batteries: Field<Vec<Battery>>,
 }
 
 /// Bateria. Energias em Wh e potência em W.

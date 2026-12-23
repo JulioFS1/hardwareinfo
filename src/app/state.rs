@@ -158,6 +158,10 @@ impl AppState {
             os: text(DeviceId::SYSTEM, metric::OS_NAME),
             cpu: text(DeviceId::CPU, metric::CPU_BRAND),
             probes: self.probes.entries(),
+            collectors: self
+                .collectors()
+                .map(|(info, health)| (info.id, health.to_string()))
+                .collect(),
             inventory: self.report_inventory(),
         }
     }

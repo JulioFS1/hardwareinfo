@@ -1,11 +1,8 @@
 //! Fonte de energia, consumo medido e baterias.
 
-use eframe::egui::{RichText, Ui};
+use eframe::egui::Ui;
 
-use super::{
-    theme::palette,
-    widgets::{GAP, panel, properties, trend_panel},
-};
+use super::widgets::{GAP, panel, properties, trend_panel};
 use crate::{
     app::state::AppState,
     core::metrics::{DeviceId, Metric, metric},
@@ -28,7 +25,10 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
     ui.spacing_mut().item_spacing.y = GAP;
     let batteries = state.store.devices("battery");
     panel(ui, "Alimentação", |ui| {
-        let rows = [("Fonte atual", metric::POWER_SOURCE)];
+        let rows = [
+            ("Fonte atual", metric::POWER_SOURCE),
+            ("Baterias", metric::BATTERY_COUNT),
+        ];
         properties(ui, state, &DeviceId::POWER, &rows, true);
         let rows = [("Processador", metric::CPU_POWER)];
         properties(ui, state, &DeviceId::CPU, &rows, true);
@@ -38,11 +38,6 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
                 ("Limite da placa de vídeo", metric::GPU_POWER_LIMIT),
             ];
             properties(ui, state, &gpu, &rows, true);
-        }
-        if batteries.is_empty() {
-            ui.add_space(8.0);
-            let text = "Nenhuma bateria detectada.";
-            ui.label(RichText::new(text).color(palette(ui).muted));
         }
     });
     for (index, battery) in batteries.iter().enumerate() {

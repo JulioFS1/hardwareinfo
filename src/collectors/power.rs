@@ -25,8 +25,17 @@ impl Collector for PowerCollector {
         out.text(
             metric::POWER_SOURCE,
             state.on_ac.map(|ac| if ac { "Tomada" } else { "Bateria" }),
+        )
+        .number(
+            metric::BATTERY_COUNT,
+            Unit::Count,
+            state
+                .batteries
+                .as_ref()
+                .map(|list| list.len() as f64)
+                .map_err(Clone::clone),
         );
-        for (index, battery) in state.batteries.into_iter().enumerate() {
+        for (index, battery) in state.batteries.into_iter().flatten().enumerate() {
             out.device(DeviceId::numbered("battery", index));
             describe(&mut out, battery);
         }

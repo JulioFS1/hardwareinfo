@@ -28,7 +28,7 @@ ui -> app -> monitoring -> collectors -> platform -> core
 - **Dado antigo é identificado.** Após três intervalos sem atualização, a leitura aparece como "Dado antigo". Pausas e falhas interrompem a linha do gráfico.
 - **Encerramento limitado.** O aplicativo espera no máximo 2 s pelas threads.
 
-- **Números de série são sensíveis.** `Metric::is_sensitive` os mantém fora do diagnóstico, e a interface só os mostra após um clique.
+- **Identificadores são sensíveis.** `Metric::is_sensitive` mantém fora do diagnóstico números de série, endereços de rede e nomes escolhidos pelo usuário. A interface só mostra números de série e MAC após um clique.
 
 ## Adicionar um coletor
 

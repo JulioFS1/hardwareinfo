@@ -5,6 +5,9 @@ use super::metrics::SampleStatus;
 /// Falha ao consultar uma fonte de dados.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CollectorError {
+    /// A fonte respondeu, mas deixou o campo em branco.
+    #[error("a fonte não informou este campo")]
+    NotReported,
     #[error("recurso não suportado: {0}")]
     Unsupported(String),
     #[error("permissão insuficiente: {0}")]
@@ -20,6 +23,7 @@ pub enum CollectorError {
 impl CollectorError {
     pub fn status(&self) -> SampleStatus {
         match self {
+            Self::NotReported => SampleStatus::NotReported,
             Self::Unsupported(_) => SampleStatus::Unsupported,
             Self::PermissionDenied(_) => SampleStatus::PermissionDenied,
             Self::DriverUnavailable(_) => SampleStatus::DriverUnavailable,

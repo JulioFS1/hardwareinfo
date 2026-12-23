@@ -9,7 +9,7 @@ pub type Field<T> = Result<T, CollectorError>;
 
 /// Campo que a fonte respondeu, mas deixou em branco.
 pub fn provided<T>(value: Option<T>) -> Field<T> {
-    value.ok_or_else(|| CollectorError::Unsupported("a fonte não informou este campo".into()))
+    value.ok_or(CollectorError::NotReported)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

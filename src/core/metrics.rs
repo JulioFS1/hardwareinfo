@@ -203,6 +203,7 @@ pub mod metric {
     pub const NET_USAGE: Metric = Metric("network.usage");
 
     pub const POWER_SOURCE: Metric = Metric("power.source");
+    pub const BATTERY_COUNT: Metric = Metric("power.batteries");
     pub const BATTERY_STATE: Metric = Metric("battery.state");
     pub const BATTERY_CHARGE: Metric = Metric("battery.charge");
     pub const BATTERY_REMAINING: Metric = Metric("battery.remaining");
@@ -339,6 +340,7 @@ impl Origin {
 #[serde(rename_all = "snake_case")]
 pub enum SampleStatus {
     Available,
+    NotReported,
     Unsupported,
     SensorNotPresent,
     PermissionDenied,
@@ -352,6 +354,7 @@ impl SampleStatus {
     pub fn label(self) -> &'static str {
         match self {
             Self::Available => "Disponível",
+            Self::NotReported => "Não informado",
             Self::Unsupported => "Não suportado",
             Self::SensorNotPresent => "Sensor ausente",
             Self::PermissionDenied => "Sem permissão",
@@ -427,8 +430,8 @@ impl MetricSample {
                 detail: "a fonte devolveu um número inválido".into(),
             },
             Value::Text(t) if t.trim().is_empty() => Outcome::Missing {
-                status: SampleStatus::Unsupported,
-                detail: "a fonte não informou este campo".into(),
+                status: SampleStatus::NotReported,
+                detail: CollectorError::NotReported.to_string(),
             },
             value => Outcome::Value(value),
         };
@@ -527,6 +530,6 @@ mod tests {
     fn invalid_numbers_and_blank_text_are_not_values() {
         assert_eq!(sample(f64::NAN).status(), SampleStatus::Error);
         assert_eq!(sample(f64::INFINITY).number(), None);
-        assert_eq!(sample("  ").status(), SampleStatus::Unsupported);
+        assert_eq!(sample("  ").status(), SampleStatus::NotReported);
     }
 }
