@@ -11,9 +11,10 @@ use windows::{
     Win32::{
         Foundation::{ERROR_CANCELLED, ERROR_NO_MORE_FILES},
         Storage::FileSystem::{
-            FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_REPARSE_POINT,
+            FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
+            FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_REPARSE_POINT,
             FILE_FLAG_BACKUP_SEMANTICS, FILE_ID_BOTH_DIR_INFO, FILE_LIST_DIRECTORY,
-            FileIdBothDirectoryInfo, GetFileInformationByHandleEx,
+            FileIdBothDirectoryInfo, GetCompressedFileSizeW, GetFileInformationByHandleEx,
         },
         System::Com::{
             CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
@@ -27,7 +28,7 @@ use windows::{
             WindowsAndMessaging::GetForegroundWindow,
         },
     },
-    core::{HRESULT, w},
+    core::{HRESULT, HSTRING, w},
 };
 
 use super::{collector_error, device_io::Handle, read};
@@ -40,14 +41,15 @@ use crate::core::{
 /// (junções e links simbólicos). Os demais, como os do OneDrive, têm conteúdo.
 const NAME_SURROGATE: u32 = 0x2000_0000;
 
+/// Um arquivo menor que isto pode caber no próprio índice do volume, sem ocupar
+/// espaço à parte.
+const RESIDENT_LIMIT: i64 = 1024;
+
 /// Lista a pasta com tamanho ocupado e identificador de cada arquivo, que o
 /// Windows devolve junto com os nomes. Abrir cada arquivo seria muito mais lento.
 pub fn list_dir(path: &Path) -> Field<Vec<Entry>> {
-    let folder = Handle::open_with(
-        &extended(path),
-        FILE_LIST_DIRECTORY.0,
-        FILE_FLAG_BACKUP_SEMANTICS,
-    )?;
+    let path = extended(path);
+    let folder = Handle::open_with(&path, FILE_LIST_DIRECTORY.0, FILE_FLAG_BACKUP_SEMANTICS)?;
     // Alinhado para o cabeçalho de 8 bytes de cada item.
     let mut buffer = vec![0u64; 8 * 1024];
     let mut entries = Vec::new();
@@ -70,13 +72,13 @@ pub fn list_dir(path: &Path) -> Field<Vec<Entry>> {
         let bytes = unsafe {
             std::slice::from_raw_parts(buffer.as_ptr().cast::<u8>(), size_of_val(buffer.as_slice()))
         };
-        parse(bytes, &mut entries);
+        parse(&path, bytes, &mut entries);
     }
     Ok(entries)
 }
 
 /// Percorre os itens encadeados do buffer.
-fn parse(bytes: &[u8], entries: &mut Vec<Entry>) {
+fn parse(folder: &str, bytes: &[u8], entries: &mut Vec<Entry>) {
     let mut offset = 0;
     while let Some(item) = bytes.get(offset..) {
         // SAFETY: a estrutura só tem números, e `read` confere o tamanho. O
@@ -92,7 +94,7 @@ fn parse(bytes: &[u8], entries: &mut Vec<Entry>) {
         let units: Vec<u16> = units.iter().map(|c| u16::from_le_bytes(*c)).collect();
         let name = OsString::from_wide(&units);
         if name != "." && name != ".." {
-            entries.push(entry(name, &info));
+            entries.push(entry(folder, name, &info));
         }
         if info.NextEntryOffset == 0 {
             return;
@@ -101,7 +103,7 @@ fn parse(bytes: &[u8], entries: &mut Vec<Entry>) {
     }
 }
 
-fn entry(name: OsString, info: &FILE_ID_BOTH_DIR_INFO) -> Entry {
+fn entry(folder: &str, name: OsString, info: &FILE_ID_BOTH_DIR_INFO) -> Entry {
     let has = |flag: u32| info.FileAttributes & flag != 0;
     // Em um ponto de nova análise, este campo traz o tipo dele.
     let is_link = has(FILE_ATTRIBUTE_REPARSE_POINT.0) && info.EaSize & NAME_SURROGATE != 0;
@@ -112,13 +114,33 @@ fn entry(name: OsString, info: &FILE_ID_BOTH_DIR_INFO) -> Entry {
     } else {
         EntryKind::File
     };
+    let in_cloud = has(FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS.0) || has(FILE_ATTRIBUTE_OFFLINE.0);
+    let listed = info.AllocationSize.max(0).cast_unsigned();
+    let is_hidden = listed == 0 && info.EndOfFile > RESIDENT_LIMIT && !in_cloud;
+    let allocated = if kind == EntryKind::File && is_hidden {
+        compressed_size(&Path::new(folder).join(&name)).unwrap_or(0)
+    } else {
+        listed
+    };
     Entry {
         name,
         kind,
-        allocated: info.AllocationSize.max(0).cast_unsigned(),
+        allocated,
         // Sistemas de arquivos sem identificador devolvem 0 ou -1.
         id: (!matches!(info.FileId, 0 | -1)).then_some(info.FileId.cast_unsigned()),
     }
+}
+
+/// Tamanho em disco de um arquivo que o Windows comprimiu (CompactOS). A listagem
+/// da pasta mostra esses arquivos como se não ocupassem espaço.
+fn compressed_size(path: &Path) -> Option<u64> {
+    const INVALID_FILE_SIZE: u32 = u32::MAX;
+    let path = HSTRING::from(path.as_os_str());
+    let mut high = 0;
+    // SAFETY: o caminho e a saída vivem durante a chamada.
+    let low = unsafe { GetCompressedFileSizeW(&path, Some(&mut high)) };
+    // Um arquivo desse tamanho exato é improvável; na dúvida, fica de fora.
+    (low != INVALID_FILE_SIZE).then(|| u64::from(high) << 32 | u64::from(low))
 }
 
 /// Forma que aceita caminhos com mais de 260 caracteres.

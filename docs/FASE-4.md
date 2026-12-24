@@ -6,6 +6,8 @@
 - **Novas leituras:** consumo dos núcleos da CPU e da memória RAM (quando o Windows expõe), desempenho permitido da CPU, zonas térmicas do firmware sem exigir administrador, temperatura da memória em placas que a informam, e os limites de temperatura definidos pela placa de vídeo e pelo disco.
 - **Alertas:** limites próprios para qualquer sensor ou uso de componente, em quatro níveis, com tempo mínimo e histerese. Os ativos aparecem no cabeçalho de todas as páginas, e as ocorrências ficam listadas até o aplicativo fechar. Um botão cria os alertas com os limites do fabricante.
 
+- **Correção no mapa de espaço (0.5.1):** arquivos do Windows comprimidos pelo sistema contavam como zero. Em um Windows Server de teste, isso escondia o espaço de cerca de 50 mil arquivos.
+
 ## Arquivos
 
 - Novos: `app/{alerts,sensors}.rs`, `collectors/thermal.rs`, `ui/{alerts,sensors}.rs`.

@@ -22,7 +22,7 @@
 20. **Um gráfico por indicador, com cursor compartilhado.** Comparar componentes em um só gráfico exigiria sobrepor unidades diferentes. A escala de tempo é a mesma em todos.
 21. **"Não informado" separado de "Não suportado".** O primeiro vale quando a fonte respondeu e deixou o campo em branco.
 22. **Endereços IP e MAC fora do diagnóstico.** O MAC também fica oculto na tela até um clique.
-23. **Espaço em disco pelo tamanho ocupado, em uma leitura por pasta.** O Windows devolve nomes, tamanhos e identificadores juntos, sem abrir os arquivos. Um arquivo que só existe na nuvem ocupa zero, e um hard link conta uma vez, na primeira pasta em que aparece. Junções não são seguidas, para não contar em dobro.
+23. **Espaço em disco pelo tamanho ocupado, em uma leitura por pasta.** O Windows devolve nomes, tamanhos e identificadores juntos, sem abrir os arquivos. Um arquivo que só existe na nuvem ocupa zero, e um hard link conta uma vez, na primeira pasta em que aparece. Junções não são seguidas, para não contar em dobro. Arquivos comprimidos pelo Windows (CompactOS) aparecem na listagem sem ocupar espaço, então só o tamanho deles é consultado um a um.
 24. **Arquivos menores que 1 MiB somados por pasta.** Limita a memória em discos com milhões de arquivos.
 25. **Diferença explicada, não escondida.** Se o mapa somar menos do que o Windows informa como ocupado, a página mostra quanto ficou de fora e por quê.
 26. **Lista de processos direto do kernel.** Uma consulta traz todos os processos, inclusive os que um usuário comum não pode abrir. A memória privada e os tempos ficam em campos que o SDK declara como reservados, estáveis desde o Windows Vista.
