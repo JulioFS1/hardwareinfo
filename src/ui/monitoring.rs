@@ -129,7 +129,8 @@ fn past(ui: &mut Ui, state: &AppState, watched: &[Watch]) {
     }
 }
 
-fn choose(ui: &mut Ui, group: &Group, watched: &mut Vec<Watch>) {
+/// Botões para escolher os indicadores de um componente.
+pub fn choose(ui: &mut Ui, group: &Group, watched: &mut Vec<Watch>) {
     let p = palette(ui);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 5.0;

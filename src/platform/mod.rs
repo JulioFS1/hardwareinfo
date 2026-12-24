@@ -4,6 +4,7 @@
 //! abaixo são a única porta de entrada para as outras camadas.
 
 mod common;
+mod direct_file;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(not(windows))]
@@ -31,10 +32,11 @@ use crate::core::{
     telemetry::{NetworkAdapter, PowerState, Process},
 };
 
+pub use direct_file::DirectFile;
 /// Sensores que mantêm consultas abertas entre as leituras.
 pub use inventory::{
-    CpuSensors, DeviceWatch, DriveSensors, GpuSensors, Instance, ProcessSensors, ThermalSensors,
-    Tray, single_instance,
+    CpuSensors, DeviceWatch, DriveSensors, GpuSensors, Instance, Overlay, ProcessSensors,
+    ThermalSensors, Tray, single_instance,
 };
 
 /// Tempo acumulado de um processador lógico desde a inicialização. A unidade
@@ -136,11 +138,19 @@ pub enum Autostart {
     Unsupported,
 }
 
+/// O que o menu da bandeja precisa saber.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TrayMenu {
+    pub paused: bool,
+    pub overlay: bool,
+}
+
 /// Escolha feita no ícone da bandeja.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayEvent {
     Open,
     TogglePause,
+    ToggleOverlay,
     Quit,
 }
 

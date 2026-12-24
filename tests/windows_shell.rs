@@ -3,7 +3,10 @@
 
 use std::process::Command;
 
-use hardware_monitor::platform::{self, Autostart, Tray};
+use hardware_monitor::{
+    core::overlay::{Cell, Corner, Line, Scene, Tone},
+    platform::{self, Autostart, Overlay, Tray},
+};
 
 #[test]
 #[ignore = "muda o Registro do usuário"]
@@ -37,6 +40,33 @@ fn the_tray_icon_can_be_created_twice_and_removed() {
             }
             // Uma sessão sem barra de tarefas não aceita ícones.
             Err(error) => println!("sem bandeja nesta sessão: {error}"),
+        }
+    }
+}
+
+#[test]
+#[ignore = "mostra um painel sobre as outras janelas"]
+fn the_floating_panel_opens_changes_and_closes() {
+    for corner in Corner::ALL {
+        let panel = Overlay::start().unwrap();
+        for (text, tone) in [
+            ("7 %", Tone::Normal),
+            ("—", Tone::Muted),
+            ("100 %", Tone::Alert),
+        ] {
+            panel.show(Scene {
+                lines: vec![Line {
+                    name: "CPU".into(),
+                    cells: vec![Cell {
+                        text: text.into(),
+                        tone,
+                    }],
+                }],
+                corner,
+                opacity: 85,
+                text_size: 16,
+            });
+            std::thread::sleep(std::time::Duration::from_millis(50));
         }
     }
 }

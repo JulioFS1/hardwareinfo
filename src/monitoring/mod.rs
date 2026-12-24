@@ -1,6 +1,7 @@
 //! Execução dos coletores, histórico das leituras e diagnóstico de APIs.
 
 pub mod archive;
+pub mod benchmark;
 pub mod device_control;
 pub mod device_monitor;
 pub mod disk_scan;

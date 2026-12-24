@@ -1,5 +1,6 @@
 //! Modelo comum de dados, sem dependência de plataforma nem de interface.
 
+pub mod benchmark;
 pub mod compat;
 pub mod devices;
 pub mod disk_usage;
@@ -8,6 +9,7 @@ pub mod error;
 pub mod fingerprint;
 pub mod hardware;
 pub mod metrics;
+pub mod overlay;
 pub mod program_history;
 pub mod smbios;
 pub mod telemetry;

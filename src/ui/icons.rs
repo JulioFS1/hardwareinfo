@@ -119,6 +119,19 @@ const MONITORING: Icon = Icon(&[
     Ln(&[(3.0, 3.0), (3.0, 21.0), (21.0, 21.0)]),
     Ln(&[(6.0, 15.0), (10.0, 10.0), (14.0, 13.0), (20.0, 5.0)]),
 ]);
+const OVERLAY: Icon = Icon(&[
+    Bx(3.0, 4.0, 21.0, 17.0),
+    Ln(&[(8.0, 21.0), (16.0, 21.0)]),
+    Bx(6.0, 7.0, 13.0, 12.5),
+    Ln(&[(8.0, 9.75), (11.0, 9.75)]),
+]);
+const BENCHMARKS: Icon = Icon(&[
+    Ar(12.0, 15.0, 9.0),
+    Ln(&[(3.0, 15.0), (3.0, 19.0), (21.0, 19.0), (21.0, 15.0)]),
+    Ln(&[(12.0, 15.0), (16.5, 10.5)]),
+    Ln(&[(6.5, 15.0), (8.0, 15.0)]),
+    Ln(&[(12.0, 9.5), (12.0, 11.0)]),
+]);
 const FINGERPRINT: Icon = Icon(&[
     Ln(&[(3.0, 7.0), (3.0, 3.0), (7.0, 3.0)]),
     Ln(&[(17.0, 3.0), (21.0, 3.0), (21.0, 7.0)]),
@@ -178,6 +191,8 @@ pub fn for_page(page: Page) -> &'static Icon {
         Page::Network => &NETWORK,
         Page::Power => &POWER,
         Page::Monitoring => &MONITORING,
+        Page::Overlay => &OVERLAY,
+        Page::Benchmarks => &BENCHMARKS,
         Page::Fingerprint => &FINGERPRINT,
         Page::Reports => &REPORTS,
         Page::Diagnostics => &DIAGNOSTICS,

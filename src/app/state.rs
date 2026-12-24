@@ -11,10 +11,12 @@ use chrono::{DateTime, Local, TimeDelta, Utc};
 
 use super::{
     alerts::{Alerts, Condition, Occurrence, Reading, Severity},
+    benchmarks::Benchmarks,
     closing::Closing,
     data_dir,
     devices::Devices,
     disk_usage::DiskUsage,
+    energy::EnergyUse,
     exports::{Exports, Ready},
     fingerprints::{self, Fingerprints},
     format,
@@ -61,6 +63,8 @@ pub struct AppState {
     pub exports: Exports,
     /// Período exibido na página de monitoramento.
     pub past: Past,
+    pub energy: EnergyUse,
+    pub benchmarks: Benchmarks,
     /// Histórico em disco, ou `None` se está desligado ou falhou.
     pub archive: Option<Archive>,
     pub archive_size: Size,
@@ -117,6 +121,8 @@ impl AppState {
             fingerprints: Fingerprints::default(),
             exports: Exports::new(notify.clone()),
             past: Past::default(),
+            energy: EnergyUse::default(),
+            benchmarks: Benchmarks::new(notify.clone()),
             archive: None,
             archive_size: Size::default(),
             archive_error: None,
@@ -137,6 +143,8 @@ impl AppState {
     /// Abre o que fica guardado entre uma sessão e outra.
     pub fn open_files(&mut self) {
         self.fingerprints = Fingerprints::open(data_dir().map(|dir| dir.join("assinaturas")));
+        self.benchmarks
+            .open(data_dir().map(|dir| dir.join("desempenho.json")));
         self.open_archive();
         self.autostart = platform::autostart();
         // O programa pode ter mudado de pasta ou de nome desde que foi ligado.
@@ -158,6 +166,7 @@ impl AppState {
                 Archive::start(dir.join("historico.db"), keep, self.notify.clone())
             });
         self.past.forget();
+        self.energy = EnergyUse::default();
     }
 
     pub fn clear_archive(&mut self) {
@@ -166,6 +175,7 @@ impl AppState {
         }
         self.alerts.clear_ended();
         self.past.forget();
+        self.energy = EnergyUse::default();
     }
 
     pub fn clear_alerts(&mut self) {
@@ -255,6 +265,9 @@ impl AppState {
             self.alert_changed(&occurrence);
         }
         self.past.poll(self.archive.as_ref());
+        self.energy
+            .poll(self.archive.as_ref(), self.page == Page::Power);
+        self.benchmarks.poll();
         self.poll_fingerprint();
         if let Some(ready) = self.exports.poll(self.archive.as_ref()) {
             self.export(ready);

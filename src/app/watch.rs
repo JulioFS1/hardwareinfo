@@ -51,6 +51,11 @@ pub fn archive_name(store: &MetricStore, device: &DeviceId) -> String {
     description.unwrap_or_else(|| device_name(store, device))
 }
 
+/// Métrica com esse nome, se ela tem gráfico.
+pub fn named(name: &str) -> Option<Metric> {
+    Some(CATALOG[position(name)?].0)
+}
+
 /// Lugar do indicador na lista, que segue a ordem dos componentes.
 pub fn position(metric: &str) -> Option<usize> {
     CATALOG.iter().position(|(known, _)| known.0 == metric)

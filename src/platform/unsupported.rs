@@ -49,6 +49,15 @@ pub fn single_instance() -> Option<Instance> {
     Some(Instance)
 }
 
+pub struct Overlay;
+
+impl Overlay {
+    pub fn start() -> Field<Self> {
+        missing()
+    }
+    pub fn show(&self, _: crate::core::overlay::Scene) {}
+}
+
 pub struct Tray;
 
 impl Tray {
@@ -62,7 +71,7 @@ impl Tray {
         false
     }
     pub fn set_tip(&self, _: String) {}
-    pub fn set_paused(&self, _: bool) {}
+    pub fn set_menu(&self, _: super::TrayMenu) {}
     pub fn notify(&self, _: String, _: String, _: bool) {}
 }
 

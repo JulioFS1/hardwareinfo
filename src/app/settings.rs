@@ -9,7 +9,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use super::{alerts::Rule, ranking::AppsView, watch::Watch};
+use super::{alerts::Rule, overlay::OverlayView, ranking::AppsView, watch::Watch};
 
 pub const INTERVAL_CHOICES: [u64; 6] = [1, 2, 5, 10, 30, 60];
 pub const HISTORY_CHOICES: [u32; 4] = [5, 15, 30, 60];
@@ -45,6 +45,9 @@ pub struct Settings {
     pub keep_in_tray: bool,
     /// Avisos do Windows quando um alerta começa.
     pub notifications: bool,
+    pub overlay: OverlayView,
+    /// Preço do kWh, em reais. Zero quando não foi informado.
+    pub energy_price: f64,
 }
 
 impl Default for Settings {
@@ -61,6 +64,8 @@ impl Default for Settings {
             archive_days: 30,
             keep_in_tray: false,
             notifications: true,
+            overlay: OverlayView::default(),
+            energy_price: 0.0,
         }
     }
 }
@@ -72,6 +77,11 @@ impl Settings {
             self.scale = 1.0;
         }
         self.scale = self.scale.clamp(0.9, 1.5);
+        if !self.energy_price.is_finite() {
+            self.energy_price = 0.0;
+        }
+        self.energy_price = self.energy_price.clamp(0.0, 100.0);
+        self.overlay.sanitize();
         self.apps.rows = self.apps.rows.clamp(1, 20);
         self.history_minutes = self.history_minutes.clamp(1, 60);
         self.archive_days = self.archive_days.min(3_650);

@@ -1,11 +1,11 @@
 //! Preferências. Cada mudança é aplicada e gravada na hora.
 
 use chrono::{DateTime, Local};
-use eframe::egui::{Align, Layout, RichText, Ui, vec2};
+use eframe::egui::{RichText, Ui};
 
 use super::{
     theme::palette,
-    widgets::{GAP, choices, dialog, dialog_buttons, panel},
+    widgets::{GAP, choices, dialog, dialog_buttons, panel, setting_row},
 };
 use crate::{
     app::{
@@ -23,24 +23,24 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
     ui.spacing_mut().item_spacing.y = GAP;
     let mut settings = state.settings.clone();
     panel(ui, "Interface", |ui| {
-        row(ui, "Tema", |ui| {
+        setting_row(ui, "Tema", |ui| {
             let options = [
                 (ThemeChoice::Light, "Claro".into()),
                 (ThemeChoice::Dark, "Escuro".into()),
             ];
             choices(ui, "tema", &mut settings.theme, options);
         });
-        row(ui, "Escala", |ui| {
+        setting_row(ui, "Escala", |ui| {
             let options = SCALE_CHOICES.map(|s| (s, format!("{:.0}%", s * 100.0)));
             choices(ui, "escala", &mut settings.scale, options);
         });
     });
     panel(ui, "Monitoramento", |ui| {
-        row(ui, "Histórico em memória", |ui| {
+        setting_row(ui, "Histórico em memória", |ui| {
             let options = HISTORY_CHOICES.map(|m| (m, format!("{m} min")));
             choices(ui, "historico", &mut settings.history_minutes, options);
         });
-        row(ui, "Histórico em disco", |ui| {
+        setting_row(ui, "Histórico em disco", |ui| {
             let label = |days| match days {
                 0 => "Desligado".into(),
                 365 => "1 ano".into(),
@@ -55,7 +55,7 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
             let Some(before) = state.interval(info).map(|i| i.as_secs()) else {
                 continue;
             };
-            row(ui, &format!("Intervalo: {}", info.name), |ui| {
+            setting_row(ui, &format!("Intervalo: {}", info.name), |ui| {
                 let mut seconds = before;
                 let minimum = info.min_interval.as_secs();
                 let options = INTERVAL_CHOICES
@@ -119,7 +119,7 @@ fn archive(ui: &mut Ui, state: &mut AppState) {
 
 fn windows(ui: &mut Ui, state: &mut AppState, settings: &mut Settings) {
     let answers = || [(false, "Não".to_owned()), (true, "Sim".to_owned())];
-    row(ui, "Abrir com o Windows", |ui| {
+    setting_row(ui, "Abrir com o Windows", |ui| {
         let before = matches!(state.autostart, Autostart::On { .. });
         let mut on = before;
         choices(ui, "inicio", &mut on, answers());
@@ -133,22 +133,11 @@ fn windows(ui: &mut Ui, state: &mut AppState, settings: &mut Settings) {
         };
         ui.label(RichText::new(note).color(palette(ui).muted));
     });
-    row(ui, "Ao fechar a janela", |ui| {
+    setting_row(ui, "Ao fechar a janela", |ui| {
         let options = [
             (false, "Encerrar".to_owned()),
             (true, "Continuar na bandeja".to_owned()),
         ];
         choices(ui, "fechar", &mut settings.keep_in_tray, options);
-    });
-}
-
-fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
-    ui.horizontal(|ui| {
-        let layout = Layout::left_to_right(Align::Center);
-        ui.allocate_ui_with_layout(vec2(230.0, 28.0), layout, |ui| {
-            ui.set_min_width(230.0);
-            ui.label(RichText::new(label).color(palette(ui).text));
-        });
-        add(ui);
     });
 }

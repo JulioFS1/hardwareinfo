@@ -41,7 +41,7 @@ use windows::{
 use super::collector_error;
 use crate::{
     core::{error::CollectorError, hardware::Field},
-    platform::TrayEvent,
+    platform::{TrayEvent, TrayMenu},
 };
 
 pub const CLASS: PCWSTR = w!("HardwareMonitorBandeja");
@@ -57,10 +57,11 @@ const ICON_ID: u32 = 1;
 /// Logo depois do logon, o Explorer pode ainda não aceitar ícones.
 const RETRY: usize = 1;
 const RETRY_MILLISECONDS: u32 = 2_000;
-const MENU: [(usize, TrayEvent); 3] = [
+const ITEMS: [(usize, TrayEvent); 4] = [
     (1, TrayEvent::Open),
-    (2, TrayEvent::TogglePause),
-    (3, TrayEvent::Quit),
+    (2, TrayEvent::ToggleOverlay),
+    (3, TrayEvent::TogglePause),
+    (4, TrayEvent::Quit),
 ];
 
 /// Versão do aplicativo em um número, para comparar duas cópias.
@@ -71,7 +72,7 @@ pub fn version() -> usize {
 
 enum Command {
     Tip(String),
-    Paused(bool),
+    Menu(TrayMenu),
     Notify {
         title: String,
         text: String,
@@ -164,8 +165,8 @@ impl Tray {
         self.send(Command::Tip(text));
     }
 
-    pub fn set_paused(&self, paused: bool) {
-        self.send(Command::Paused(paused));
+    pub fn set_menu(&self, menu: TrayMenu) {
+        self.send(Command::Menu(menu));
     }
 
     pub fn notify(&self, title: String, text: String, urgent: bool) {
@@ -206,7 +207,7 @@ struct Output {
 thread_local! {
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
     static OUTPUT: RefCell<Option<Output>> = const { RefCell::new(None) };
-    static PAUSED: Cell<bool> = const { Cell::new(false) };
+    static MENU: Cell<TrayMenu> = const { Cell::new(TrayMenu { paused: false, overlay: false }) };
 }
 
 fn with_state<R>(run: impl FnOnce(&mut State) -> R) -> Option<R> {
@@ -294,7 +295,8 @@ fn copy_text<const N: usize>(place: &mut [u16; N], text: &str) {
     }
 }
 
-fn pump() {
+/// Laço de mensagens de uma thread com janelas.
+pub fn pump() {
     let mut message = MSG::default();
     // SAFETY: a mensagem vive durante as chamadas. O laço termina com
     // `PostQuitMessage`, ou com -1 em caso de erro.
@@ -374,8 +376,8 @@ fn commands(window: HWND) {
         for command in pending.drain(..) {
             match command {
                 Command::Tip(text) => copy_text(&mut state.icon.szTip, &text),
-                Command::Paused(paused) => {
-                    PAUSED.set(paused);
+                Command::Menu(menu) => {
+                    MENU.set(menu);
                     continue;
                 }
                 Command::Notify {
@@ -411,9 +413,15 @@ fn commands(window: HWND) {
 }
 
 fn menu(window: HWND) {
+    let state = MENU.get();
     let labels = [
         "Abrir o Hardware Monitor",
-        if PAUSED.get() {
+        if state.overlay {
+            "Ocultar o painel flutuante"
+        } else {
+            "Mostrar o painel flutuante"
+        },
+        if state.paused {
             "Retomar o monitoramento"
         } else {
             "Pausar o monitoramento"
@@ -427,7 +435,7 @@ fn menu(window: HWND) {
         let Ok(menu) = CreatePopupMenu() else {
             return;
         };
-        for ((id, event), label) in MENU.into_iter().zip(labels) {
+        for ((id, event), label) in ITEMS.into_iter().zip(labels) {
             if event == TrayEvent::Quit {
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
             }
@@ -442,7 +450,7 @@ fn menu(window: HWND) {
         let _ = DestroyMenu(menu);
         usize::try_from(chosen.0).unwrap_or(0)
     };
-    if let Some((_, event)) = MENU.into_iter().find(|(id, _)| *id == chosen) {
+    if let Some((_, event)) = ITEMS.into_iter().find(|(id, _)| *id == chosen) {
         emit(event);
     }
 }

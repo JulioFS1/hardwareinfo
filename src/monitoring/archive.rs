@@ -16,7 +16,7 @@ use super::{
     history::{Point, Stats},
     scheduler::Notify,
 };
-use crate::core::metrics::{MetricSample, Unit};
+use crate::core::metrics::{MetricSample, Unit, metric};
 
 /// Indicador guardado. O nome do componente faz parte da chave porque a posição
 /// de um disco pode mudar entre uma inicialização e outra.
@@ -86,6 +86,16 @@ pub struct History {
     pub series: Vec<Series>,
 }
 
+/// Energia que um componente usou em um quarto de hora.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Energy {
+    pub start: DateTime<Utc>,
+    pub name: String,
+    pub watt_hours: f64,
+    /// Minutos com leitura.
+    pub minutes: u32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Size {
     pub bytes: u64,
@@ -103,6 +113,10 @@ enum Request {
         points: u32,
         reply: Sender<Result<History, String>>,
     },
+    Energy {
+        from: DateTime<Utc>,
+        reply: Sender<Result<Vec<Energy>, String>>,
+    },
     Keep(TimeDelta),
     Clear,
 }
@@ -115,10 +129,10 @@ pub enum Reply {
 }
 
 /// Consulta em andamento.
-pub struct Query(Receiver<Result<History, String>>);
+pub struct Query<T = History>(Receiver<Result<T, String>>);
 
-impl Query {
-    pub fn poll(&self) -> Option<Result<History, String>> {
+impl<T> Query<T> {
+    pub fn poll(&self) -> Option<Result<T, String>> {
         match self.0.try_recv() {
             Ok(result) => Some(result),
             Err(mpsc::TryRecvError::Empty) => None,
@@ -211,6 +225,13 @@ impl Archive {
             points,
             reply,
         });
+        Query(receiver)
+    }
+
+    /// Energia de cada componente que informa o próprio consumo.
+    pub fn energy(&self, from: DateTime<Utc>) -> Query<Vec<Energy>> {
+        let (reply, receiver) = mpsc::channel();
+        self.send(Request::Energy { from, reply });
         Query(receiver)
     }
 
@@ -318,6 +339,11 @@ fn run(
                     reply,
                 } => {
                     let found = query(&transaction, from, to, points);
+                    let _ = reply.send(found.map_err(|error| error.to_string()));
+                    notify();
+                }
+                Request::Energy { from, reply } => {
+                    let found = energy(&transaction, from);
                     let _ = reply.send(found.map_err(|error| error.to_string()));
                     notify();
                 }
@@ -460,6 +486,26 @@ fn query(
     })
 }
 
+/// Potência média de cada minuto, somada ao longo do tempo.
+fn energy(transaction: &Transaction<'_>, from: DateTime<Utc>) -> rusqlite::Result<Vec<Energy>> {
+    let mut statement = transaction.prepare_cached(
+        "SELECT start / 900 * 900 AS slot, name, sum(sum / count) / 60.0, count(*)
+         FROM minutes JOIN series ON series.id = minutes.series
+         WHERE metric IN (?1, ?2) AND start >= ?3
+         GROUP BY series.id, slot ORDER BY slot",
+    )?;
+    let sources = [metric::CPU_POWER.0, metric::GPU_POWER.0];
+    let rows = statement.query_map(params![sources[0], sources[1], from.timestamp()], |row| {
+        Ok(Energy {
+            start: DateTime::from_timestamp(row.get(0)?, 0).unwrap_or_default(),
+            name: row.get(1)?,
+            watt_hours: row.get(2)?,
+            minutes: row.get(3)?,
+        })
+    })?;
+    rows.collect()
+}
+
 fn stats(slots: &[Minute]) -> Option<Stats> {
     let (first, rest) = slots.split_first()?;
     let total = rest.iter().fold(*first, |a, b| Minute {
@@ -551,7 +597,7 @@ mod tests {
     use std::{fs, sync::Arc};
 
     use super::*;
-    use crate::core::metrics::{DeviceId, Origin, Source, metric};
+    use crate::core::metrics::{DeviceId, Origin, Source};
 
     struct File(PathBuf);
 
@@ -595,7 +641,10 @@ mod tests {
     }
 
     fn read(archive: &Archive, from: DateTime<Utc>, to: DateTime<Utc>, points: u32) -> History {
-        let query = archive.query(from, to, points);
+        wait(&archive.query(from, to, points))
+    }
+
+    fn wait<T>(query: &Query<T>) -> T {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             if let Some(result) = query.poll() {
@@ -667,6 +716,37 @@ mod tests {
         );
         archive.clear();
         assert!(read(&archive, old, Utc::now(), 600).series.is_empty());
+    }
+
+    #[test]
+    fn energy_adds_the_average_power_of_each_minute() {
+        let file = File::new("energia");
+        let mut archive = file.start();
+        for (minute, watts) in [(3, 50.0), (3, 70.0), (2, 120.0)] {
+            let mut sample = MetricSample::new(
+                DeviceId::CPU,
+                metric::CPU_POWER,
+                Unit::Watt,
+                Source::OperatingSystem,
+                Origin::Measured,
+                watts,
+            );
+            sample.timestamp = minutes_ago(minute);
+            let key = Key {
+                metric: metric::CPU_POWER.0.into(),
+                ..key()
+            };
+            archive.add(key, &sample);
+        }
+        add(&mut archive, minutes_ago(2), 99.0);
+        drop(archive);
+        let archive = file.start();
+        let query = archive.energy(minutes_ago(60));
+        let found = wait(&query);
+        // Um minuto a 60 W e outro a 120 W. O uso, em porcentagem, não entra.
+        let total: f64 = found.iter().map(|slot| slot.watt_hours).sum();
+        assert!((total - 3.0).abs() < 1e-9);
+        assert_eq!(found.iter().map(|slot| slot.minutes).sum::<u32>(), 2);
     }
 
     #[test]

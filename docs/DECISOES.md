@@ -54,6 +54,11 @@
 52. **Bandeja com `Shell_NotifyIcon`, sem biblioteca.** Uma janela invisível em uma thread própria responde mesmo com a principal escondida. Logo após o logon, a barra de tarefas pode recusar o ícone, então há novas tentativas a cada 2 s; se em 1 minuto ele não aparecer, a janela volta sozinha.
 53. **Fechar a janela encerra, por padrão.** Continuar na bandeja e abrir com o Windows só valem se a pessoa ligar. A abertura automática usa a chave `Run` do usuário, que dispensa administrador, e respeita quem a desligou no Gerenciador de Tarefas.
 54. **Uma cópia por vez.** Duas gravariam no mesmo histórico. Abrir de novo traz a janela que já existe; se a versão for outra, a antiga encerra e dá lugar à nova.
+55. **Painel flutuante em uma janela comum do Windows.** É uma janela em camadas, sempre no topo, que ignora cliques. Não injeta código nem lê a memória de outros programas, o que poderia acionar um anticheat. Em troca, não aparece em tela cheia exclusiva nem mostra quadros por segundo.
+56. **Energia calculada pelas médias por minuto do histórico.** Só entram minutos com leitura, e a página mostra quanto tempo foi medido. O total cobre processador e placa de vídeo e não tenta estimar o consumo na tomada.
+57. **Testes de desempenho em unidades reais, sem pontuação.** GB/s, GFLOPS e operações por segundo dizem o que foi medido. A comparação só acontece com o mesmo componente e o mesmo método, que tem um número de versão.
+58. **Teste de disco com um arquivo temporário de 1 GiB, sem o cache do Windows.** O arquivo é criado com a opção de apagar ao fechar, então some mesmo se o programa for encerrado. Os testes só rodam quando a pessoa pede.
+59. **Linux, macOS, ADLX e IGCL avaliados, e não implementados.** Falta hardware para validar os valores. A análise está em [AVALIACAO-FASE-7.md](AVALIACAO-FASE-7.md).
 
 ## Bibliotecas
 

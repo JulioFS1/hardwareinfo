@@ -9,6 +9,7 @@
 //! A interface só lê o estado mantido em `app`; ela nunca consulta o hardware.
 
 pub mod app;
+mod assets;
 pub mod collectors;
 pub mod core;
 pub mod monitoring;

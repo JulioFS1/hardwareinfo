@@ -2,6 +2,7 @@
 
 mod alerts;
 mod app_ranking;
+mod benchmarks;
 mod charts;
 mod closing;
 mod cpu;
@@ -9,6 +10,7 @@ mod dashboard;
 mod devices;
 mod diagnostics;
 mod disk_map;
+mod energy;
 mod file_list;
 mod fingerprint;
 mod gpu;
@@ -17,6 +19,7 @@ mod memory;
 mod monitoring;
 mod motherboard;
 mod network;
+mod overlay;
 mod power;
 mod reports;
 mod sensors;
@@ -36,8 +39,8 @@ use std::{
 use eframe::egui::{self, ViewportCommand};
 
 use crate::{
-    app::{navigation::Page, settings::Settings, state::AppState},
-    platform::{Tray, TrayEvent},
+    app::{navigation::Page, overlay::FloatingPanel, settings::Settings, state::AppState},
+    platform::{Tray, TrayEvent, TrayMenu},
 };
 
 /// Atualiza a idade das leituras mesmo sem eventos novos.
@@ -74,7 +77,9 @@ struct HardwareMonitor {
     tray: Option<Tray>,
     /// O que a bandeja mostra agora.
     tip: String,
-    paused: bool,
+    /// O que o menu da bandeja mostra agora.
+    menu: TrayMenu,
+    floating: FloatingPanel,
     /// Falta esconder a janela, que sempre abre visível.
     hide: bool,
     /// Quando a janela foi escondida, enquanto o ícone não aparece.
@@ -100,7 +105,8 @@ impl HardwareMonitor {
             tray,
             tip: String::new(),
             unreachable_since: None,
-            paused: false,
+            menu: TrayMenu::default(),
+            floating: FloatingPanel::default(),
             quitting: false,
         }
     }
@@ -136,6 +142,11 @@ impl HardwareMonitor {
                     }
                 }
                 TrayEvent::TogglePause => self.state.set_paused(!self.state.paused()),
+                TrayEvent::ToggleOverlay => {
+                    let mut settings = self.state.settings.clone();
+                    settings.overlay.on = !settings.overlay.on;
+                    self.state.update_settings(settings);
+                }
                 TrayEvent::Quit => {
                     self.quitting = true;
                     ctx.send_viewport_cmd(ViewportCommand::Close);
@@ -145,9 +156,13 @@ impl HardwareMonitor {
         for toast in self.state.take_toasts() {
             tray.notify(toast.title, toast.text, toast.urgent);
         }
-        if self.paused != self.state.paused() {
-            self.paused = self.state.paused();
-            tray.set_paused(self.paused);
+        let menu = TrayMenu {
+            paused: self.state.paused(),
+            overlay: self.state.settings.overlay.on,
+        };
+        if menu != self.menu {
+            tray.set_menu(menu);
+            self.menu = menu;
         }
         let tip = self.state.tray_tip();
         if tip != self.tip {
@@ -167,6 +182,7 @@ impl eframe::App for HardwareMonitor {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.state.poll();
         self.background(ctx);
+        self.floating.update(&self.state);
         if self.applied.as_ref() != Some(&self.state.settings) {
             theme::apply(ctx, &self.state.settings);
             self.applied = Some(self.state.settings.clone());
@@ -191,6 +207,8 @@ impl eframe::App for HardwareMonitor {
             Page::Network => network::show(ui, state),
             Page::Power => power::show(ui, state),
             Page::Monitoring => monitoring::show(ui, state),
+            Page::Overlay => overlay::show(ui, state, self.floating.error.as_deref()),
+            Page::Benchmarks => benchmarks::show(ui, state),
             Page::Diagnostics => diagnostics::show(ui, state),
             Page::Settings => settings::show(ui, state),
             Page::Fingerprint => fingerprint::show(ui, state),

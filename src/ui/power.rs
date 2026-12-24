@@ -40,6 +40,7 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
             properties(ui, state, &gpu, &rows, true);
         }
     });
+    super::energy::show(ui, state);
     for (index, battery) in batteries.iter().enumerate() {
         let name = match batteries.len() {
             1 => "Bateria".to_owned(),

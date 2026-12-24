@@ -2,7 +2,7 @@
 
 Identificação, telemetria e diagnóstico de hardware para Windows 10 e 11 x64, em Rust com egui.
 
-Estado atual: **Fase 6 (assinatura, relatórios, histórico e bandeja)**. Veja [o relatório da fase](docs/FASE-6.md), [a arquitetura](docs/ARQUITETURA.md) e [as decisões técnicas](docs/DECISOES.md).
+Estado atual: **Fase 7 (painel flutuante, energia e testes de desempenho)**. Veja [o relatório da fase](docs/FASE-7.md), [a avaliação de outros sistemas e sensores](docs/AVALIACAO-FASE-7.md), [a arquitetura](docs/ARQUITETURA.md) e [as decisões técnicas](docs/DECISOES.md).
 
 ## Usar
 

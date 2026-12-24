@@ -7,7 +7,10 @@ use eframe::egui::{
     Stroke, TextStyle, Theme, Ui, Visuals,
 };
 
-use crate::app::settings::{Settings, ThemeChoice};
+use crate::{
+    app::settings::{Settings, ThemeChoice},
+    assets,
+};
 
 pub const NAVY: Color32 = Color32::from_rgb(0x1D, 0x2B, 0x49);
 pub const NAVY_ACTIVE: Color32 = Color32::from_rgb(0x26, 0x38, 0x58);
@@ -103,7 +106,7 @@ pub fn install(ctx: &Context) {
     };
     add(
         "plex-medium",
-        include_bytes!("../../assets/fonts/IBMPlexSans-Medium.ttf"),
+        assets::PLEX_MEDIUM,
         FontFamily::Name(MEDIUM.into()),
     );
     add(
@@ -113,7 +116,7 @@ pub fn install(ctx: &Context) {
     );
     add(
         "jetbrains-medium",
-        include_bytes!("../../assets/fonts/JetBrainsMono-Medium.ttf"),
+        assets::JETBRAINS_MEDIUM,
         FontFamily::Name(MONO_MEDIUM.into()),
     );
     add(

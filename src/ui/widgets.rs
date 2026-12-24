@@ -410,6 +410,18 @@ pub fn choices<T: PartialEq + Copy>(
     });
 }
 
+/// Linha de uma preferência: nome e controles.
+pub fn setting_row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        let layout = Layout::left_to_right(Align::Center);
+        ui.allocate_ui_with_layout(vec2(230.0, 28.0), layout, |ui| {
+            ui.set_min_width(230.0);
+            ui.label(RichText::new(label).color(palette(ui).text));
+        });
+        add(ui);
+    });
+}
+
 pub fn stats_text(stats: Stats, unit: Unit) -> String {
     let text = |value| format::number(value, unit);
     format!(

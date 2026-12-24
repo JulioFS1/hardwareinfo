@@ -109,6 +109,13 @@ impl Condition {
 }
 
 impl Rule {
+    /// Se uma das condições olha esta leitura.
+    pub fn is_about(&self, device: &str, metric: &str) -> bool {
+        let matches = |d: &str, m: &str| d == device && m == metric;
+        let also = self.also.as_ref();
+        matches(&self.device, &self.metric) || also.is_some_and(|c| matches(&c.device, &c.metric))
+    }
+
     fn main_condition(&self) -> Condition {
         Condition {
             device: self.device.clone(),

@@ -97,7 +97,7 @@ fn group_label(ui: &mut Ui, text: &str, collapsed: bool) {
 }
 
 fn item(ui: &mut Ui, icon: &Icon, label: &str, active: bool, collapsed: bool) -> bool {
-    let size = vec2(ui.available_width(), 31.0);
+    let size = vec2(ui.available_width(), 29.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| {
         eframe::egui::WidgetInfo::selected(eframe::egui::Role::Button, true, active, label)

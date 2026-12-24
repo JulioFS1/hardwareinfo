@@ -46,7 +46,13 @@ Também não é um coletor: a lista tem hierarquia e muda por aviso do sistema, 
 
 ## Bandeja e início com o Windows
 
-`platform::windows::tray` mantém o ícone em uma thread com janela invisível e devolve eventos (abrir, pausar, sair). `ui::HardwareMonitor::background` os trata em `App::logic`, que roda também com a janela escondida. `platform::windows::startup` cuida da chave `Run` e da cópia única. O início automático usa `--minimizado`.
+`platform::windows::tray` mantém o ícone em uma thread com janela invisível e devolve eventos (abrir, pausar, painel flutuante, sair). `ui::HardwareMonitor::background` os trata em `App::logic`, que roda também com a janela escondida. `platform::windows::startup` cuida da chave `Run` e da cópia única. O início automático usa `--minimizado`.
+
+## Painel flutuante, energia e testes
+
+- `app::overlay` transforma as leituras em uma `core::overlay::Scene`, só com textos e tons. `platform::windows::overlay` a desenha em uma janela própria, em outra thread, e `ui::overlay` desenha a mesma cena na prévia.
+- `monitoring::archive` soma a energia por dia e por componente; `app::energy` guarda o resumo e calcula o custo.
+- `monitoring::benchmark` roda os testes em uma thread que pode ser cancelada. `app::benchmarks` guarda até 20 resultados por componente em `desempenho.json`.
 
 ## Garantias
 
