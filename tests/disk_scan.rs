@@ -188,16 +188,23 @@ fn refreshing_keeps_the_open_folder_and_the_map() {
     assert_eq!(opened(&disk), ("dentro".into(), 1));
 
     fs::write(inside.join("b"), vec![1; 100_000]).unwrap();
+    // Fora da pasta aberta: só entra quando a raiz for atualizada.
+    fs::write(folder.0.join("c"), vec![1; 100_000]).unwrap();
     disk.refresh();
     assert!(disk.result.is_some());
     wait(&mut disk);
     assert_eq!(opened(&disk), ("dentro".into(), 2));
+    let total = |disk: &DiskUsage| {
+        let tree = &disk.result.as_ref().unwrap().tree;
+        tree.get(Tree::ROOT).unwrap().files
+    };
+    assert_eq!(total(&disk), 2);
 
     // A pasta aberta sumiu: volta para a que a continha.
     fs::remove_dir_all(&inside).unwrap();
     disk.refresh();
     wait(&mut disk);
-    assert_eq!(disk.current, Tree::ROOT);
+    assert_eq!((disk.current, total(&disk)), (Tree::ROOT, 1));
 }
 
 /// O computador de testes tem programas instalados, como o Git.

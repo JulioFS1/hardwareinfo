@@ -37,17 +37,18 @@ pub enum EntryKind {
     Skipped,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum NodeKind {
     /// Reúne vários discos analisados juntos.
     Computer,
+    #[default]
     Folder,
     File,
     /// Soma dos arquivos pequenos de uma pasta.
     SmallFiles,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Node {
     pub name: Box<str>,
     pub kind: NodeKind,
@@ -136,10 +137,8 @@ impl Tree {
             }
         }
         for index in 0..self.nodes.len() {
-            let mut children = std::mem::take(&mut self.nodes[index].children);
-            children.sort_by_key(|child| std::cmp::Reverse(self.nodes[*child as usize].bytes));
-            children.shrink_to_fit();
-            self.nodes[index].children = children;
+            self.sort_children(index);
+            self.nodes[index].children.shrink_to_fit();
         }
     }
 
@@ -173,19 +172,86 @@ impl Tree {
         parts.map(|(_, node)| &*node.name).collect()
     }
 
-    /// A mesma pasta em outra análise ou, se ela não existe mais, a mais
-    /// próxima que a continha.
-    pub fn find_same(&self, other: &Self, id: NodeId) -> NodeId {
-        let names = other.ancestors(id);
+    /// Nomes das pastas entre a raiz e o item, para reencontrá-lo depois.
+    pub fn names(&self, id: NodeId) -> Vec<Box<str>> {
+        let below_root = self.ancestors(id).into_iter().skip(1);
+        below_root.map(|(_, node)| node.name.clone()).collect()
+    }
+
+    /// A pasta com esses nomes ou, se ela não existe mais, a mais próxima que
+    /// a continha.
+    pub fn find(&self, names: &[Box<str>]) -> NodeId {
         let mut found = Self::ROOT;
-        for (_, wanted) in names.iter().skip(1) {
-            let same = |node: &Node| node.name == wanted.name && node.is_container();
+        for name in names {
+            let same = |node: &Node| node.name == *name && node.is_container();
             match self.children(found).find(|(_, node)| same(node)) {
                 Some((id, _)) => found = id,
                 None => break,
             }
         }
         found
+    }
+
+    /// Troca o conteúdo de uma pasta pelo de uma análise mais nova dela. Os
+    /// identificadores mudam.
+    pub fn replace(mut self, folder: NodeId, mut newer: Self) -> Self {
+        let sizes = |tree: &Self, id| tree.get(id).map_or((0, 0), |n| (n.bytes, n.files));
+        let old = sizes(&self, folder);
+        let new = sizes(&newer, Self::ROOT);
+        let names = self.names(folder);
+        let changed: Vec<NodeId> = self.ancestors(folder).iter().map(|(id, _)| *id).collect();
+        for id in changed {
+            let node = &mut self.nodes[id as usize];
+            node.bytes = (node.bytes + new.0).saturating_sub(old.0);
+            node.files = (node.files + new.1).saturating_sub(old.1);
+        }
+        let mut merged = Self::default();
+        // Itens a copiar: se vêm da análise nova, posição nela e pasta de destino.
+        let mut pending = vec![(false, Self::ROOT, None)];
+        while let Some((mut is_new, mut id, parent)) = pending.pop() {
+            let mut node = self.take_node(is_new, &mut newer, id);
+            if !is_new && id == folder {
+                // Nome e datas continuam os da pasta; o conteúdo é o novo.
+                (is_new, id) = (true, Self::ROOT);
+                let root = self.take_node(is_new, &mut newer, id);
+                (node.children, node.denied) = (root.children, root.denied);
+            }
+            let place = merged.nodes.len() as NodeId;
+            let children = std::mem::take(&mut node.children);
+            node.children.reserve_exact(children.len());
+            node.parent = parent;
+            merged.nodes.push(node);
+            if let Some(parent) = parent {
+                merged.nodes[parent as usize].children.push(place);
+            }
+            let children = children.into_iter().rev();
+            pending.extend(children.map(|child| (is_new, child, Some(place))));
+        }
+        // Só as pastas do caminho podem ter mudado de ordem.
+        let changed: Vec<NodeId> = {
+            let folder = merged.find(&names);
+            merged.ancestors(folder).iter().map(|(id, _)| *id).collect()
+        };
+        for id in changed {
+            merged.sort_children(id as usize);
+        }
+        merged
+    }
+
+    /// Retira um item desta árvore ou da mais nova.
+    fn take_node(&mut self, is_new: bool, newer: &mut Self, id: NodeId) -> Node {
+        let nodes = if is_new {
+            &mut newer.nodes
+        } else {
+            &mut self.nodes
+        };
+        std::mem::take(&mut nodes[id as usize])
+    }
+
+    fn sort_children(&mut self, index: usize) {
+        let mut children = std::mem::take(&mut self.nodes[index].children);
+        children.sort_by_key(|child| std::cmp::Reverse(self.nodes[*child as usize].bytes));
+        self.nodes[index].children = children;
     }
 
     pub fn denied_count(&self) -> usize {
@@ -227,6 +293,38 @@ mod tests {
         assert_eq!(order, [large, small]);
         let path: PathBuf = ["raiz", "grande", "funda"].iter().collect();
         assert_eq!(tree.path(deep), path);
+    }
+
+    #[test]
+    fn replacing_a_folder_updates_totals_order_and_the_rest_stays() {
+        let mut tree = Tree::default();
+        let root = tree.add(None, "raiz", NodeKind::Folder, 0, 0);
+        let a = tree.add(Some(root), "a", NodeKind::Folder, 0, 0);
+        let b = tree.add(Some(root), "b", NodeKind::Folder, 0, 0);
+        tree.add(Some(a), "antigo", NodeKind::File, 10, 1);
+        tree.add(Some(b), "fica", NodeKind::File, 20, 1);
+        tree.set_denied(b);
+        tree.finish();
+
+        let mut newer = Tree::default();
+        let new_root = newer.add(None, r"C:\raiz\a", NodeKind::Folder, 0, 0);
+        let sub = newer.add(Some(new_root), "sub", NodeKind::Folder, 0, 0);
+        newer.add(Some(sub), "novo", NodeKind::File, 50, 1);
+        newer.add(Some(new_root), "outro", NodeKind::File, 5, 1);
+        newer.finish();
+
+        let tree = tree.replace(a, newer);
+        let root = tree.get(Tree::ROOT).unwrap();
+        assert_eq!((root.bytes, root.files), (75, 3));
+        let list: Vec<_> = tree.children(Tree::ROOT).collect();
+        assert_eq!((&*list[0].1.name, list[0].1.bytes), ("a", 55));
+        assert_eq!((&*list[1].1.name, list[1].1.bytes), ("b", 20));
+        assert_eq!(tree.denied_count(), 1);
+        let sub = tree.find(&["a".into(), "sub".into()]);
+        let path: PathBuf = ["raiz", "a", "sub"].iter().collect();
+        assert_eq!(tree.path(sub), path);
+        assert_eq!(&*tree.children(sub).next().unwrap().1.name, "novo");
+        assert_eq!(tree.find(&["a".into(), "sumiu".into()]), list[0].0);
     }
 
     #[test]

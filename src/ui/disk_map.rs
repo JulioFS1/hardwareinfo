@@ -138,7 +138,7 @@ fn targets(ui: &mut Ui, state: &mut AppState, volumes: &[(PathBuf, Option<f64>)]
         if state.disk.result.is_some() {
             ui.separator();
             let button = ui.add_enabled(progress.is_none(), Button::new("Atualizar"));
-            let hint = "Mede de novo o mesmo alvo e mantém a pasta aberta";
+            let hint = "Mede de novo só a pasta aberta";
             if button.on_hover_text(hint).clicked() {
                 state.disk.refresh();
             }
@@ -283,7 +283,10 @@ fn notes(ui: &mut Ui, state: &AppState, result: &ScanResult) {
     let seconds = format::decimal(result.elapsed.as_secs_f64(), 1);
     let at = state.disk.updated_at;
     let at = at.map_or(String::new(), |at| format!(" às {}", at.format("%H:%M:%S")));
-    notes.push(format!("Análise concluída{at}, em {seconds} s"));
+    notes.push(match &state.disk.updated_folder {
+        Some(folder) => format!("Pasta {folder} atualizada{at}, em {seconds} s"),
+        None => format!("Análise concluída{at}, em {seconds} s"),
+    });
     let text = RichText::new(notes.join(". ") + ".").font(theme::sans(12.0));
     ui.label(text.color(palette(ui).muted));
 }

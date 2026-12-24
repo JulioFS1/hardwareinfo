@@ -201,7 +201,8 @@ mod tests {
             runs: vec![(r"C:\pasta\a.exe".into(), 50)],
         };
         ScanResult {
-            programs: Programs::new(&tree, history),
+            programs: Programs::new(&tree, history.clone()),
+            history,
             tree,
             elapsed: Duration::ZERO,
         }

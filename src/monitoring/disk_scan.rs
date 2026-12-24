@@ -16,7 +16,7 @@ use crate::{
     core::{
         disk_usage::{EntryKind, Links, NodeId, NodeKind, SMALL_FILE, Tree},
         error::CollectorError,
-        program_history::{Programs, is_program},
+        program_history::{History, Programs, is_program},
     },
     platform,
 };
@@ -36,7 +36,22 @@ pub struct Progress {
 pub struct ScanResult {
     pub tree: Tree,
     pub programs: Programs,
+    /// Registros de que `programs` foi feito, para ligá-los a outra árvore.
+    pub history: History,
     pub elapsed: Duration,
+}
+
+impl ScanResult {
+    /// Troca uma pasta pela análise mais nova dela.
+    pub fn replace(self, folder: NodeId, newer: Self) -> Self {
+        let tree = self.tree.replace(folder, newer.tree);
+        Self {
+            programs: Programs::new(&tree, newer.history.clone()),
+            history: newer.history,
+            tree,
+            elapsed: newer.elapsed,
+        }
+    }
 }
 
 /// Análise em andamento. Descartá-la interrompe as threads.
@@ -154,12 +169,14 @@ impl Shared {
         });
         let mut tree = std::mem::take(&mut self.lock().tree);
         tree.finish();
-        let programs = Programs::new(&tree, platform::program_history());
+        let history = platform::program_history();
+        let programs = Programs::new(&tree, history.clone());
         let elapsed = started.elapsed();
         tracing::info!(?elapsed, "análise de espaço encerrada");
         Ok(ScanResult {
             tree,
             programs,
+            history,
             elapsed,
         })
     }
