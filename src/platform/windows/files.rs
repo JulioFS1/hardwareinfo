@@ -35,6 +35,7 @@ use super::{collector_error, device_io::Handle, read};
 use crate::core::{
     disk_usage::{Entry, EntryKind},
     hardware::Field,
+    program_history::from_filetime,
 };
 
 /// Marca, no tipo de um ponto de nova análise, os que apontam para outro nome
@@ -128,6 +129,8 @@ fn entry(folder: &str, name: OsString, info: &FILE_ID_BOTH_DIR_INFO) -> Entry {
         allocated,
         // Sistemas de arquivos sem identificador devolvem 0 ou -1.
         id: (!matches!(info.FileId, 0 | -1)).then_some(info.FileId.cast_unsigned()),
+        created: from_filetime(info.CreationTime),
+        modified: from_filetime(info.LastWriteTime),
     }
 }
 

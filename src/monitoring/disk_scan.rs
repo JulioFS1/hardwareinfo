@@ -16,6 +16,7 @@ use crate::{
     core::{
         disk_usage::{EntryKind, Links, NodeId, NodeKind, SMALL_FILE, Tree},
         error::CollectorError,
+        program_history::{Programs, is_program},
     },
     platform,
 };
@@ -34,6 +35,7 @@ pub struct Progress {
 #[derive(Debug)]
 pub struct ScanResult {
     pub tree: Tree,
+    pub programs: Programs,
     pub elapsed: Duration,
 }
 
@@ -152,9 +154,14 @@ impl Shared {
         });
         let mut tree = std::mem::take(&mut self.lock().tree);
         tree.finish();
+        let programs = Programs::new(&tree, platform::program_history());
         let elapsed = started.elapsed();
         tracing::info!(?elapsed, "análise de espaço encerrada");
-        Ok(ScanResult { tree, elapsed })
+        Ok(ScanResult {
+            tree,
+            programs,
+            elapsed,
+        })
     }
 
     /// Próxima pasta, ou `None` quando não há mais nada a fazer.
@@ -198,6 +205,7 @@ impl Shared {
                 EntryKind::Folder => {
                     let name = entry.name.to_string_lossy();
                     let node = work.tree.add(Some(job.node), &name, NodeKind::Folder, 0, 0);
+                    work.tree.set_dates(node, entry.created, entry.modified);
                     work.queue.push(Job {
                         node,
                         path: Path::join(&job.path, &entry.name),
@@ -210,13 +218,15 @@ impl Shared {
                     }
                     files += 1;
                     bytes += entry.allocated;
-                    if entry.allocated < SMALL_FILE {
+                    let name = entry.name.to_string_lossy();
+                    let is_shown_program = entry.allocated > 0 && is_program(&name);
+                    if entry.allocated < SMALL_FILE && !is_shown_program {
                         small_bytes += entry.allocated;
                         small_files += 1;
                     } else {
-                        let name = entry.name.to_string_lossy();
                         let (kind, size) = (NodeKind::File, entry.allocated);
-                        work.tree.add(Some(job.node), &name, kind, size, 1);
+                        let node = work.tree.add(Some(job.node), &name, kind, size, 1);
+                        work.tree.set_dates(node, entry.created, entry.modified);
                     }
                 }
             }

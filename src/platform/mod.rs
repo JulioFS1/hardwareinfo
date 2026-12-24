@@ -27,6 +27,7 @@ use crate::core::{
     devices::Device,
     disk_usage::Entry,
     hardware::{CpuTopology, DriveInfo, Field, GpuInfo},
+    program_history::History,
     telemetry::{NetworkAdapter, PowerState, Process},
 };
 
@@ -125,6 +126,11 @@ pub fn power_state() -> Field<PowerState> {
 /// Conteúdo de uma pasta, sem abrir os arquivos.
 pub fn list_dir(path: &Path) -> Field<Vec<Entry>> {
     native::list_dir(path)
+}
+
+/// Instalações e execuções de programas que o sistema registrou.
+pub fn program_history() -> History {
+    inventory::program_history()
 }
 
 /// Pede uma pasta ao usuário na janela do sistema. Bloqueia até a resposta;

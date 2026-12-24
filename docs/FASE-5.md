@@ -17,6 +17,10 @@
 - **Botões sem reticências:** "Forçar…" parecia um texto cortado e virou "Forçar encerramento".
 - **Atualizar o mapa de espaço:** mede de novo o mesmo alvo, com o mapa anterior na tela e a mesma pasta aberta.
 
+### Versão 0.6.2
+
+- **Lista por data:** em Armazenamento, Espaço ocupado, a lista mostra tamanho, instalação, modificação e última execução. Um clique no título ordena. Pode incluir subpastas e mostrar só programas. As origens das datas estão nas decisões 44 a 46.
+
 ## Arquivos
 
 - Novos: `core/devices.rs`, `platform/windows/{devices,closing,shell}.rs`, `monitoring/{device_monitor,device_control,task}.rs`, `app/{devices,closing}.rs`, `ui/{devices,closing}.rs`, `tests/devices.rs`.

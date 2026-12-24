@@ -30,6 +30,7 @@ jobs:
       - run: cargo test --locked
       # Desativa e reativa um dispositivo desta máquina temporária.
       - run: cargo test --locked --test devices -- --ignored --nocapture
+      - run: cargo test --locked --test disk_scan -- --ignored --nocapture installed_programs
       - run: cargo build --release --locked
       - uses: actions/upload-artifact@v4
         with:

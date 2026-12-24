@@ -200,7 +200,7 @@ impl ProcessList {
                 is_system: true,
             };
         }
-        let Some(path) = native_path(process.id).and_then(|p| self.drive_path(&p)) else {
+        let Some(path) = native_path(process.id).and_then(|p| drive_path(&self.drives, &p)) else {
             return Image::default();
         };
         Image {
@@ -208,14 +208,14 @@ impl ProcessList {
             is_system: path.to_lowercase().starts_with(&self.windows_dir),
         }
     }
+}
 
-    /// Troca o nome do dispositivo pela letra da unidade.
-    fn drive_path(&self, native: &str) -> Option<String> {
-        self.drives.iter().find_map(|(device, letter)| {
-            let rest = native.strip_prefix(device.as_str())?;
-            rest.starts_with('\\').then(|| format!("{letter}{rest}"))
-        })
-    }
+/// Troca o nome do dispositivo pela letra da unidade.
+pub fn drive_path(drives: &[(String, String)], native: &str) -> Option<String> {
+    drives.iter().find_map(|(device, letter)| {
+        let rest = native.strip_prefix(device.as_str())?;
+        rest.starts_with('\\').then(|| format!("{letter}{rest}"))
+    })
 }
 
 /// SAFETY: o ponteiro precisa ser nulo ou válido pelo comprimento informado.
@@ -228,7 +228,8 @@ unsafe fn text(name: &UNICODE_STRING) -> String {
     String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(name.Buffer.0, length) })
 }
 
-fn drives() -> Vec<(String, String)> {
+/// Nome de dispositivo e letra de cada unidade.
+pub fn drives() -> Vec<(String, String)> {
     ('A'..='Z')
         .filter_map(|letter| {
             let drive = format!("{letter}:");

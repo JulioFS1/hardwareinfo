@@ -4,6 +4,7 @@ pub mod alerts;
 pub mod closing;
 pub mod devices;
 pub mod disk_usage;
+pub mod file_list;
 pub mod format;
 pub mod logging;
 pub mod navigation;

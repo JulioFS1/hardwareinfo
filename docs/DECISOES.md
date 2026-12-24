@@ -43,6 +43,9 @@
 41. **Identificador do dispositivo oculto quando revela a unidade.** O fim dele pode ser o número de série ou o endereço Bluetooth. No diagnóstico entram só quantidades.
 42. **Fechar aplicativos primeiro com um pedido.** "Fechar" equivale ao botão X da janela. "Forçar" é um segundo passo, com aviso de perda. Tudo o que está na pasta do Windows é protegido, mesmo o que o Gerenciador de Tarefas deixaria encerrar.
 43. **Sem elevação para fechar aplicativos.** O que foi aberto como administrador é recusado com explicação.
+44. **Data de instalação só quando registrada.** O Windows guarda a data de cada programa, não a de cada arquivo. Um arquivo na pasta de um programa registrado recebe a data dele; os demais mostram a criação no disco, em cinza e com a explicação ao passar o mouse.
+45. **Última execução pelos registros do Windows, e não pelo último acesso.** A data de último acesso muda com antivírus e cópias, e pode estar desligada. São usados o UserAssist (programas abertos pelo Explorer) e o registro de atividade do serviço BAM, que cobre os últimos dias e pode exigir administrador. Nenhum dos dois formatos é documentado. Sem registro, aparece "Não informado".
+46. **Programas de qualquer tamanho na análise.** Arquivos abaixo de 1 MiB são somados por pasta para limitar a memória, mas os `.exe` ficam de fora da soma, para a lista por data ser útil.
 
 ## Bibliotecas
 
@@ -51,6 +54,7 @@
 | eframe 0.38 | Interface | MIT ou Apache-2.0 |
 | sysinfo 0.40 | Memória, sistema e processo | MIT |
 | windows 0.62, wmi 0.18 | APIs do Windows | MIT ou Apache-2.0 |
+| windows-registry 0.101 | Leitura das chaves de programas no Registro | MIT ou Apache-2.0 |
 | raw-cpuid 11 | Identificação da CPU | MIT |
 | nvml-wrapper 0.13 | Placas NVIDIA | MIT ou Apache-2.0 |
 | libloading 0.9 | Bibliotecas dos demais fabricantes | ISC |

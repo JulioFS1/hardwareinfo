@@ -1,7 +1,7 @@
 //! Suporte mínimo a Linux, usado no desenvolvimento. A coleta completa é da
 //! Fase 7.
 
-use std::{fs, io, os::unix::fs::MetadataExt, path::Path};
+use std::{fs, io, os::unix::fs::MetadataExt, path::Path, time::SystemTime};
 
 use crate::{
     core::{
@@ -49,11 +49,17 @@ pub fn list_dir(path: &Path) -> Result<Vec<Entry>, CollectorError> {
                 t if t.is_file() => EntryKind::File,
                 _ => EntryKind::Skipped,
             };
+            let seconds = |time: io::Result<SystemTime>| {
+                let since = time.ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+                since.as_secs().try_into().ok()
+            };
             Some(Entry {
                 name: entry.file_name(),
                 kind,
                 allocated: data.blocks() * 512,
                 id: Some(data.ino()),
+                created: seconds(data.created()),
+                modified: seconds(data.modified()),
             })
         })
         .collect())

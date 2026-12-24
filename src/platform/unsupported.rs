@@ -24,6 +24,9 @@ pub fn cpu_times() -> Field<Vec<super::CpuTimes>> {
 pub fn list_dir(_: &std::path::Path) -> Field<Vec<crate::core::disk_usage::Entry>> {
     missing()
 }
+pub fn program_history() -> crate::core::program_history::History {
+    Default::default()
+}
 pub fn pick_folder() -> Field<Option<std::path::PathBuf>> {
     missing()
 }

@@ -199,3 +199,14 @@ fn refreshing_keeps_the_open_folder_and_the_map() {
     wait(&mut disk);
     assert_eq!(disk.current, Tree::ROOT);
 }
+
+/// O computador de testes tem programas instalados, como o Git.
+#[cfg(windows)]
+#[test]
+#[ignore = "depende dos programas instalados"]
+fn installed_programs_are_found() {
+    let history = hardware_monitor::platform::program_history();
+    let (installs, runs) = (history.installs.len(), history.runs.len());
+    println!("{installs} instalações com data e {runs} execuções registradas");
+    assert!(installs > 0);
+}

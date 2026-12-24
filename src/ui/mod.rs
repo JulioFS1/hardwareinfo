@@ -9,6 +9,7 @@ mod dashboard;
 mod devices;
 mod diagnostics;
 mod disk_map;
+mod file_list;
 mod gpu;
 mod icons;
 mod memory;

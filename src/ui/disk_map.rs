@@ -5,12 +5,13 @@ use std::path::PathBuf;
 use eframe::egui::{Align, Align2, Button, Layout, Rect, RichText, Sense, Ui, pos2, vec2};
 
 use super::{
+    file_list,
     theme::{self, palette},
     treemap::{self, Paint},
     widgets::{GAP, bar, copy_menu, panel, toggle},
 };
 use crate::{
-    app::{disk_usage::Target, format, state::AppState},
+    app::{disk_usage::Target, file_list::FileList, format, state::AppState},
     core::{
         disk_usage::{NodeId, Tree},
         metrics::{DeviceId, metric},
@@ -19,22 +20,47 @@ use crate::{
 };
 
 const MAP_HEIGHT: f32 = 370.0;
+/// Deixa espaço para os controles e os títulos da lista em telas de 768 linhas.
+const LIST_HEIGHT: f32 = 312.0;
 const LIST_WIDTH: f32 = 290.0;
 
 pub fn show(ui: &mut Ui, state: &mut AppState) {
     let volumes = volumes(state);
     panel(ui, "O que analisar", |ui| targets(ui, state, &volumes));
+    // Fora do estado enquanto é desenhada, porque a lista usa o resultado.
+    let mut files = std::mem::take(&mut state.disk.files);
+    result_panel(ui, state, &mut files);
+    state.disk.files = files;
+}
+
+fn result_panel(ui: &mut Ui, state: &mut AppState, files: &mut FileList) {
     let Some(result) = &state.disk.result else {
         return;
     };
     let mut current = state.disk.current;
+    let mut show_list = state.disk.show_list;
     let title = format!(
         "{} em {} arquivos",
         format::bytes(total(result).0),
         format::count(total(result).1)
     );
     panel(ui, &title, |ui| {
-        breadcrumb(ui, &result.tree, &mut current);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            for (label, value) in [("Mapa", false), ("Lista por data", true)] {
+                if toggle(ui, label, show_list == value).clicked() {
+                    show_list = value;
+                }
+            }
+            ui.separator();
+            breadcrumb(ui, &result.tree, &mut current);
+        });
+        if show_list {
+            let at = state.disk.updated_at;
+            let opened = file_list::show(ui, files, result, current, at, LIST_HEIGHT);
+            current = opened.unwrap_or(current);
+            return;
+        }
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = GAP;
             let width = ui.available_width() - LIST_WIDTH - GAP;
@@ -54,6 +80,7 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
         notes(ui, state, result);
     });
     state.disk.current = current;
+    state.disk.show_list = show_list;
 }
 
 fn total(result: &ScanResult) -> (f64, u64) {

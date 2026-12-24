@@ -23,7 +23,7 @@ ui -> app -> monitoring -> collectors -> platform -> core
 
 ## Análise de espaço em disco
 
-Não é um coletor, porque só roda quando o usuário pede. `monitoring::disk_scan` percorre as pastas com quatro threads e devolve uma árvore (`core::disk_usage::Tree`). `app::disk_usage` guarda o alvo, o andamento e a pasta aberta; `ui::treemap` calcula e desenha o mapa. Descartar a análise a interrompe.
+Não é um coletor, porque só roda quando o usuário pede. `monitoring::disk_scan` percorre as pastas com quatro threads e devolve uma árvore (`core::disk_usage::Tree`). `app::disk_usage` guarda o alvo, o andamento e a pasta aberta; `ui::treemap` calcula e desenha o mapa. Descartar a análise a interrompe. No fim, `platform::program_history` lê as instalações e execuções registradas e `core::program_history::Programs` as liga aos itens da árvore. `app::file_list` filtra e ordena a lista por data, refeita só quando algo muda.
 
 ## Dispositivos
 

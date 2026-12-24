@@ -7,5 +7,6 @@ pub mod drive_health;
 pub mod error;
 pub mod hardware;
 pub mod metrics;
+pub mod program_history;
 pub mod smbios;
 pub mod telemetry;

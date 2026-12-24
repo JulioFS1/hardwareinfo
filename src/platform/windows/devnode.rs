@@ -21,6 +21,7 @@ use windows::{
 };
 
 use super::wide_to_string;
+use crate::core::program_history::from_filetime;
 use crate::core::{devices::NodeStatus, error::CollectorError, hardware::Field};
 
 pub struct DevNode(u32);
@@ -147,11 +148,9 @@ impl DevNode {
 
     /// Data de um FILETIME, no formato dia/mês/ano.
     pub fn date(&self, key: &DEVPROPKEY) -> Option<String> {
-        /// Segundos entre 1601, origem do FILETIME, e 1970.
-        const EPOCH_OFFSET: i64 = 11_644_473_600;
         let bytes = self.read(key, DEVPROP_TYPE_FILETIME)?;
         let ticks = i64::from_le_bytes(bytes.get(..8)?.try_into().ok()?);
-        let time = chrono::DateTime::from_timestamp(ticks / 10_000_000 - EPOCH_OFFSET, 0)?;
+        let time = chrono::DateTime::from_timestamp(from_filetime(ticks)?, 0)?;
         Some(time.format("%d/%m/%Y").to_string())
     }
 }

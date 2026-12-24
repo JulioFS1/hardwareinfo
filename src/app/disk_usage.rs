@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use chrono::{DateTime, Local};
 
+use super::file_list::FileList;
 use crate::{
     core::disk_usage::{NodeId, Tree},
     monitoring::{
@@ -38,6 +39,9 @@ pub struct DiskUsage {
     pub result: Option<ScanResult>,
     /// Pasta aberta no mapa.
     pub current: NodeId,
+    /// Mostra a lista por data no lugar do mapa.
+    pub show_list: bool,
+    pub files: FileList,
     pub error: Option<String>,
     /// Quando a análise exibida terminou.
     pub updated_at: Option<DateTime<Local>>,
@@ -52,6 +56,8 @@ impl DiskUsage {
             target: None,
             result: None,
             current: Tree::ROOT,
+            show_list: false,
+            files: FileList::default(),
             error: None,
             updated_at: None,
             scan: None,

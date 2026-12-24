@@ -6,8 +6,11 @@ use std::{
     path::PathBuf,
 };
 
+use super::program_history::Timestamp;
+
 /// Arquivos menores que isto são somados em um único item por pasta, o que
-/// limita a memória usada em discos com milhões de arquivos.
+/// limita a memória usada em discos com milhões de arquivos. Os programas ficam
+/// de fora da soma, para aparecerem na lista por data.
 pub const SMALL_FILE: u64 = 1024 * 1024;
 
 pub type NodeId = u32;
@@ -21,6 +24,8 @@ pub struct Entry {
     pub allocated: u64,
     /// Identificador do arquivo no volume, igual em todos os seus hard links.
     pub id: Option<u64>,
+    pub created: Option<Timestamp>,
+    pub modified: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,11 +55,17 @@ pub struct Node {
     pub files: u64,
     /// O Windows não permitiu listar a pasta.
     pub denied: bool,
+    pub created: Option<Timestamp>,
+    pub modified: Option<Timestamp>,
     parent: Option<NodeId>,
     children: Vec<NodeId>,
 }
 
 impl Node {
+    pub fn parent(&self) -> Option<NodeId> {
+        self.parent
+    }
+
     pub fn is_container(&self) -> bool {
         matches!(self.kind, NodeKind::Computer | NodeKind::Folder)
     }
@@ -85,6 +96,8 @@ impl Tree {
             bytes,
             files,
             denied: false,
+            created: None,
+            modified: None,
             parent,
             children: Vec::new(),
         });
@@ -92,6 +105,17 @@ impl Tree {
             parent.children.push(id);
         }
         id
+    }
+
+    pub fn set_dates(
+        &mut self,
+        id: NodeId,
+        created: Option<Timestamp>,
+        modified: Option<Timestamp>,
+    ) {
+        if let Some(node) = self.nodes.get_mut(id as usize) {
+            (node.created, node.modified) = (created, modified);
+        }
     }
 
     pub fn set_denied(&mut self, id: NodeId) {
