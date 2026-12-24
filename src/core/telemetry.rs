@@ -93,6 +93,39 @@ pub fn instance_luid(name: &str) -> Option<u64> {
     Some(u64::from(high) << 32 | u64::from(low))
 }
 
+/// Processo em execução e o que ele já consumiu.
+#[derive(Debug, Clone)]
+pub struct Process {
+    pub id: u32,
+    /// Distingue processos que reutilizam o mesmo número.
+    pub created: i64,
+    /// Nome do executável.
+    pub executable: String,
+    /// Nome do aplicativo, segundo o próprio executável.
+    pub description: Option<String>,
+    /// Se o executável faz parte do Windows.
+    pub is_system: bool,
+    /// Tempo de processador, em unidades de 100 ns.
+    pub cpu_time: u64,
+    /// Memória física que só este processo usa.
+    pub memory: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct ProcessReadings {
+    pub processes: Vec<Process>,
+    /// Ocupação de cada motor de GPU, por processo.
+    pub gpu_engines: Field<Vec<(String, f64)>>,
+    /// Memória de vídeo dedicada, por processo.
+    pub gpu_memory: Field<Vec<(String, f64)>>,
+}
+
+/// Processo no nome de uma instância dos contadores de GPU.
+pub fn instance_pid(name: &str) -> Option<u32> {
+    let rest = name.strip_prefix("pid_")?;
+    rest.split('_').next()?.parse().ok()
+}
+
 #[derive(Debug, Clone)]
 pub struct DriveActivity {
     /// Número do disco no sistema.

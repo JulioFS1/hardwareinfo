@@ -10,7 +10,9 @@ use std::{
 use chrono::{Local, TimeDelta, Utc};
 
 use super::{
-    data_dir, format,
+    data_dir,
+    disk_usage::DiskUsage,
+    format,
     navigation::Page,
     settings::{self, Settings},
 };
@@ -33,6 +35,9 @@ pub struct AppState {
     pub settings: Settings,
     pub store: MetricStore,
     pub probes: ProbeRun,
+    pub disk: DiskUsage,
+    /// Filtro da lista de aplicativos. Não é gravado.
+    pub app_filter: String,
     /// Aviso da última ação, exibido no cabeçalho.
     pub notice: Option<String>,
     collectors: Vec<CollectorInfo>,
@@ -56,6 +61,8 @@ impl AppState {
             page: Page::default(),
             store: MetricStore::new(retention(&settings)),
             probes: ProbeRun::start(platform::probes(), notify.clone()),
+            disk: DiskUsage::new(notify.clone()),
+            app_filter: String::new(),
             notice: None,
             collectors: infos,
             health: HashMap::new(),
@@ -83,6 +90,7 @@ impl AppState {
             }
         }
         self.probes.poll();
+        self.disk.poll();
     }
 
     pub fn collectors(&self) -> impl Iterator<Item = (CollectorInfo, &Health)> {

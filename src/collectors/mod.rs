@@ -12,10 +12,13 @@ mod memory;
 mod motherboard;
 mod network;
 mod power;
+mod processes;
 mod storage;
 mod system;
 
 use std::time::Duration;
+
+pub use processes::PREFIX as PROCESS_PREFIX;
 
 use crate::core::{error::CollectorError, metrics::MetricSample};
 
@@ -92,6 +95,7 @@ pub fn all() -> Vec<Box<dyn Collector>> {
         Box::new(drive_activity::DriveActivityCollector::default()),
         Box::new(network::NetworkCollector::default()),
         Box::new(power::PowerCollector),
+        Box::new(processes::ProcessCollector::default()),
         Box::new(app_usage::AppUsageCollector::default()),
     ]
 }

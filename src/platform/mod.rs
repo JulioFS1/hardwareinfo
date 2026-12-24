@@ -12,22 +12,25 @@ mod unsupported;
 mod windows;
 
 #[cfg(target_os = "linux")]
-use linux as cpu_source;
+use linux as native;
 #[cfg(not(windows))]
 use unsupported as inventory;
 #[cfg(not(any(windows, target_os = "linux")))]
-use unsupported as cpu_source;
+use unsupported as native;
 #[cfg(windows)]
-use windows::{self as cpu_source, self as inventory};
+use windows::{self as native, self as inventory};
+
+use std::path::{Path, PathBuf};
 
 use crate::core::{
     compat::Probe,
+    disk_usage::Entry,
     hardware::{CpuTopology, DriveInfo, Field, GpuInfo},
     telemetry::{NetworkAdapter, PowerState},
 };
 
 /// Sensores que mantêm consultas abertas entre as leituras.
-pub use inventory::{CpuSensors, DriveSensors, GpuSensors};
+pub use inventory::{CpuSensors, DriveSensors, GpuSensors, ProcessSensors};
 
 /// Tempo acumulado de um processador lógico desde a inicialização. A unidade
 /// depende da plataforma, mas é a mesma nos dois campos.
@@ -63,7 +66,7 @@ pub fn probes() -> Vec<Probe> {
 
 /// Tempos de cada processador lógico, na ordem do sistema.
 pub fn cpu_times() -> Field<Vec<CpuTimes>> {
-    cpu_source::cpu_times()
+    native::cpu_times()
 }
 
 pub fn cpu_topology() -> Field<CpuTopology> {
@@ -106,4 +109,15 @@ pub fn network() -> Field<Vec<NetworkAdapter>> {
 
 pub fn power_state() -> Field<PowerState> {
     inventory::power_state()
+}
+
+/// Conteúdo de uma pasta, sem abrir os arquivos.
+pub fn list_dir(path: &Path) -> Field<Vec<Entry>> {
+    native::list_dir(path)
+}
+
+/// Pede uma pasta ao usuário na janela do sistema. Bloqueia até a resposta;
+/// `None` quando ele desiste.
+pub fn pick_folder() -> Field<Option<PathBuf>> {
+    inventory::pick_folder()
 }

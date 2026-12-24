@@ -1,8 +1,11 @@
 //! Discos físicos: identificação, volumes e saúde.
 
-use eframe::egui::Ui;
+use eframe::egui::{Id, Ui};
 
-use super::widgets::{GAP, Level, empty, panel, properties, status_row, volumes};
+use super::{
+    disk_map,
+    widgets::{GAP, Level, choices, empty, panel, properties, status_row, volumes},
+};
 use crate::{
     app::state::AppState,
     core::{
@@ -40,6 +43,19 @@ const HEALTH: &[(&str, Metric)] = &[
 
 pub fn show(ui: &mut Ui, state: &mut AppState) {
     ui.spacing_mut().item_spacing.y = GAP;
+    let tab = Id::unique("aba-armazenamento");
+    let mut map = ui.data(|d| d.get_temp(tab).unwrap_or(false));
+    let options = [(false, "Discos".into()), (true, "Espaço ocupado".into())];
+    choices(ui, "abas", &mut map, options);
+    ui.data_mut(|d| d.insert_temp(tab, map));
+    if map {
+        disk_map::show(ui, state);
+    } else {
+        drives(ui, state);
+    }
+}
+
+fn drives(ui: &mut Ui, state: &AppState) {
     let drives = state.store.devices("storage");
     if drives.is_empty() {
         return empty(ui, state, "storage", "Nenhum disco foi detectado.");

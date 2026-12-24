@@ -9,7 +9,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use super::watch::Watch;
+use super::{ranking::AppsView, watch::Watch};
 
 pub const INTERVAL_CHOICES: [u64; 6] = [1, 2, 5, 10, 30, 60];
 pub const HISTORY_CHOICES: [u32; 4] = [5, 15, 30, 60];
@@ -35,6 +35,8 @@ pub struct Settings {
     pub intervals: HashMap<String, u64>,
     /// Indicadores da página de monitoramento.
     pub watched: Vec<Watch>,
+    /// Lista de aplicativos do Dashboard.
+    pub apps: AppsView,
 }
 
 impl Default for Settings {
@@ -46,6 +48,7 @@ impl Default for Settings {
             history_minutes: 5,
             intervals: HashMap::new(),
             watched: Watch::defaults(),
+            apps: AppsView::default(),
         }
     }
 }
@@ -57,6 +60,7 @@ impl Settings {
             self.scale = 1.0;
         }
         self.scale = self.scale.clamp(0.9, 1.5);
+        self.apps.rows = self.apps.rows.clamp(1, 20);
         self.history_minutes = self.history_minutes.clamp(1, 60);
         for seconds in self.intervals.values_mut() {
             *seconds = (*seconds).clamp(1, 3_600);

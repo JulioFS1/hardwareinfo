@@ -6,6 +6,19 @@ pub fn decimal(value: f64, places: usize) -> String {
     format!("{value:.places$}").replace('.', ",")
 }
 
+/// Quantidade com separador de milhar: 1.234.567.
+pub fn count(value: u64) -> String {
+    let digits = value.to_string();
+    let mut text = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push('.');
+        }
+        text.push(digit);
+    }
+    text
+}
+
 pub fn bytes(value: f64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let mut scaled = value;
@@ -79,6 +92,10 @@ mod tests {
         assert_eq!(number(41.6e9, Unit::BytesPerSecond), "41,6 GB/s");
         assert_eq!(number(2.5e9, Unit::BitsPerSecond), "2,5 Gbps");
         assert_eq!(number(812.0, Unit::BytesPerSecond), "812 B/s");
+        assert_eq!(
+            (count(999), count(1_234_567)),
+            ("999".into(), "1.234.567".into())
+        );
         assert_eq!(duration(59.0), "0 min");
         assert_eq!(duration(3_900.0), "1 h 05 min");
         assert_eq!(duration(90_000.0), "1 d 1 h 00 min");

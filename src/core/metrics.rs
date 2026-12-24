@@ -27,7 +27,13 @@ impl Metric {
             // O nome do volume e o da conexão são escolhidos pelo usuário.
             metric::VOLUME_NAME,
         ];
-        self.is_hidden() || PERSONAL.contains(&self)
+        self.is_hidden() || self.is_per_app() || PERSONAL.contains(&self)
+    }
+
+    /// Leituras de cada aplicativo aberto. Revelam o que a pessoa usa e são
+    /// centenas, então ficam fora das exportações e sem histórico.
+    pub fn is_per_app(self) -> bool {
+        self.0.starts_with("process.")
     }
 
     /// Identificadores únicos do equipamento, exibidos só quando o usuário pede.
@@ -64,6 +70,14 @@ pub mod metric {
 
     pub const APP_CPU: Metric = Metric("app.cpu");
     pub const APP_MEMORY: Metric = Metric("app.memory");
+
+    pub const PROCESS_NAME: Metric = Metric("process.name");
+    pub const PROCESS_COUNT: Metric = Metric("process.count");
+    pub const PROCESS_SYSTEM: Metric = Metric("process.is_system");
+    pub const PROCESS_CPU: Metric = Metric("process.cpu");
+    pub const PROCESS_MEMORY: Metric = Metric("process.memory");
+    pub const PROCESS_GPU: Metric = Metric("process.gpu");
+    pub const PROCESS_VRAM: Metric = Metric("process.vram");
 
     pub const SYSTEM_VENDOR: Metric = Metric("system.vendor");
     pub const SYSTEM_MODEL: Metric = Metric("system.model");

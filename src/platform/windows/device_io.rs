@@ -4,8 +4,8 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, HANDLE},
         Storage::FileSystem::{
-            CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
-            OPEN_EXISTING,
+            CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
+            FILE_SHARE_WRITE, OPEN_EXISTING,
         },
         System::IO::DeviceIoControl,
     },
@@ -29,21 +29,29 @@ impl Drop for Handle {
 impl Handle {
     /// Abre um dispositivo. Com `access` zero só é possível pedir propriedades.
     pub fn open(path: &str, access: u32) -> Field<Self> {
+        Self::open_with(path, access, FILE_FLAGS_AND_ATTRIBUTES(0))
+    }
+
+    pub fn open_with(path: &str, access: u32, flags: FILE_FLAGS_AND_ATTRIBUTES) -> Field<Self> {
         let path = HSTRING::from(path);
         // SAFETY: `path` vive durante a chamada.
         unsafe {
             CreateFileW(
                 &path,
                 access,
-                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                 None,
                 OPEN_EXISTING,
-                FILE_FLAGS_AND_ATTRIBUTES(0),
+                flags,
                 None,
             )
         }
         .map(Self)
         .map_err(|e| collector_error(&e))
+    }
+
+    pub fn raw(&self) -> HANDLE {
+        self.0
     }
 
     /// Envia `input` e devolve só os bytes preenchidos pelo driver.

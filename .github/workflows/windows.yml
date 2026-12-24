@@ -19,9 +19,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      # Mede o disco inteiro desta máquina, para conferir tempo e resultado.
+      - run: cargo test --locked --test disk_scan -- --ignored --nocapture
       - run: cargo build --release --locked
       - uses: actions/upload-artifact@v4
         with:

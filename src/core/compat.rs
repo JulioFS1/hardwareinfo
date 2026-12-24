@@ -19,6 +19,7 @@ pub enum ProbeId {
     Pdh,
     EnergyMeter,
     GpuCounters,
+    Processes,
     Dxgi,
     Nvml,
     Adlx,

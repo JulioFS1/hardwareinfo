@@ -3,7 +3,7 @@
 use eframe::egui::{Align2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use super::{
-    charts,
+    app_ranking, charts,
     icons::{self, Icon},
     theme::{self, palette},
     widgets::{self, GAP, Level, headline, health, panel, properties, status_row, volumes},
@@ -65,6 +65,7 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
             }
         });
     }
+    app_ranking::show(ui, state);
     ui.columns_const(|[left, right]| {
         panel(left, "Computador", |ui| {
             properties(

@@ -21,6 +21,10 @@ ui -> app -> monitoring -> collectors -> platform -> core
 2. Os resultados seguem por um canal até `AppState::poll`, chamado a cada quadro. A interface nunca espera por hardware.
 3. `MetricStore` guarda a última leitura e o histórico dentro do período configurado. Cada `sample` traz o conjunto completo do coletor; o que deixa de vir, como um disco removido, sai da exibição.
 
+## Análise de espaço em disco
+
+Não é um coletor, porque só roda quando o usuário pede. `monitoring::disk_scan` percorre as pastas com quatro threads e devolve uma árvore (`core::disk_usage::Tree`). `app::disk_usage` guarda o alvo, o andamento e a pasta aberta; `ui::treemap` calcula e desenha o mapa. Descartar a análise a interrompe.
+
 ## Garantias
 
 - **Indisponível nunca vira zero.** O valor de uma leitura fica em `Outcome::Value`. Sem valor, só existe `Outcome::Missing`, com estado e motivo.

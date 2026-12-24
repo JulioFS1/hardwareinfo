@@ -1,9 +1,11 @@
 //! Interface em egui. Lê o [`AppState`] e nunca consulta o hardware.
 
+mod app_ranking;
 mod charts;
 mod cpu;
 mod dashboard;
 mod diagnostics;
+mod disk_map;
 mod gpu;
 mod icons;
 mod memory;
@@ -17,6 +19,7 @@ mod shell;
 mod storage;
 mod system;
 mod theme;
+mod treemap;
 mod widgets;
 
 use std::{sync::Arc, time::Duration};

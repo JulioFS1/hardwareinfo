@@ -7,11 +7,13 @@ mod battery;
 mod cpu;
 mod device_io;
 mod devnode;
+mod files;
 mod firmware;
 mod gpu;
 mod gpu_sensors;
 mod network;
 mod perf;
+mod processes;
 mod registry;
 mod storage;
 mod system;
@@ -19,11 +21,13 @@ mod wmi_probe;
 
 pub use battery::power_state;
 pub use cpu::{cpu_microcode, cpu_nominal_mhz, cpu_times, cpu_topology};
+pub use files::{list_dir, pick_folder};
 pub use firmware::{firmware_state, smbios};
 pub use gpu::gpus;
 pub use gpu_sensors::GpuSensors;
 pub use network::network;
 pub use perf::{CpuSensors, DriveSensors};
+pub use processes::ProcessSensors;
 pub use storage::drives;
 pub use system::memory_commit;
 
@@ -87,6 +91,12 @@ pub fn probes() -> Vec<Probe> {
             "Contadores de GPU",
             "Uso de GPU por motor (3D, Compute, vídeo)",
             perf::gpu_counters,
+        ),
+        probe(
+            ProbeId::Processes,
+            "Uso por aplicativo",
+            "CPU, memória, GPU e VRAM de cada aplicativo",
+            processes::probe,
         ),
         probe(
             ProbeId::Dxgi,

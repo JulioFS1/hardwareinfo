@@ -4,7 +4,9 @@ use super::{Commit, FirmwareState};
 use crate::core::{
     error::CollectorError,
     hardware::{CpuTopology, DriveInfo, Field, GpuInfo},
-    telemetry::{CpuReadings, DriveActivity, GpuReadings, NetworkAdapter, PowerState},
+    telemetry::{
+        CpuReadings, DriveActivity, GpuReadings, NetworkAdapter, PowerState, ProcessReadings,
+    },
 };
 
 fn missing<T>() -> Field<T> {
@@ -14,6 +16,13 @@ fn missing<T>() -> Field<T> {
 
 #[cfg(not(target_os = "linux"))]
 pub fn cpu_times() -> Field<Vec<super::CpuTimes>> {
+    missing()
+}
+#[cfg(not(target_os = "linux"))]
+pub fn list_dir(_: &std::path::Path) -> Field<Vec<crate::core::disk_usage::Entry>> {
+    missing()
+}
+pub fn pick_folder() -> Field<Option<std::path::PathBuf>> {
     missing()
 }
 pub fn cpu_topology() -> Field<CpuTopology> {
@@ -84,6 +93,17 @@ impl DriveSensors {
         Self
     }
     pub fn read(&self) -> Field<Vec<DriveActivity>> {
+        missing()
+    }
+}
+
+pub struct ProcessSensors;
+
+impl ProcessSensors {
+    pub fn open() -> Self {
+        Self
+    }
+    pub fn read(&mut self) -> Field<ProcessReadings> {
         missing()
     }
 }

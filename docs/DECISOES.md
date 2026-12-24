@@ -22,6 +22,14 @@
 20. **Um gráfico por indicador, com cursor compartilhado.** Comparar componentes em um só gráfico exigiria sobrepor unidades diferentes. A escala de tempo é a mesma em todos.
 21. **"Não informado" separado de "Não suportado".** O primeiro vale quando a fonte respondeu e deixou o campo em branco.
 22. **Endereços IP e MAC fora do diagnóstico.** O MAC também fica oculto na tela até um clique.
+23. **Espaço em disco pelo tamanho ocupado, em uma leitura por pasta.** O Windows devolve nomes, tamanhos e identificadores juntos, sem abrir os arquivos. Um arquivo que só existe na nuvem ocupa zero, e um hard link conta uma vez, na primeira pasta em que aparece. Junções não são seguidas, para não contar em dobro.
+24. **Arquivos menores que 1 MiB somados por pasta.** Limita a memória em discos com milhões de arquivos.
+25. **Diferença explicada, não escondida.** Se o mapa somar menos do que o Windows informa como ocupado, a página mostra quanto ficou de fora e por quê.
+26. **Lista de processos direto do kernel.** Uma consulta traz todos os processos, inclusive os que um usuário comum não pode abrir. A memória privada e os tempos ficam em campos que o SDK declara como reservados, estáveis desde o Windows Vista.
+27. **Memória do aplicativo é a privada.** É o critério do Gerenciador de Tarefas. Por isso a soma dos aplicativos é menor que o uso total, que inclui memória compartilhada e do kernel.
+28. **Uso de GPU por aplicativo é o do motor mais ocupado.** O total da placa vem da NVML, que mede de outra forma. Com a placa ociosa e em clock baixo, os dois números podem diferir.
+29. **Nomes de aplicativos fora do diagnóstico e sem histórico.** Revelam o que a pessoa usa.
+30. **DLLs do sistema só de System32 também na carga do programa.** O executável usa `/DEPENDENTLOADFLAG:0x800`, que completa a decisão 6.
 
 ## Bibliotecas
 

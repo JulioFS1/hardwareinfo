@@ -30,11 +30,11 @@ Nenhuma nova.
 
 ## Limitações
 
-- **Ainda não validado em máquina física nesta fase.** Clocks por núcleo em processadores híbridos, medidor de energia e sensores da GPU dependem disso.
+- Validado em um computador com i5-13600KF e RTX 3080: clocks de P-cores e E-cores, medidor de energia e sensores da GPU. A GPU só foi vista ociosa.
 - Placas AMD e Intel, baterias e computadores com duas placas idênticas não foram testados em hardware real.
 - Temperatura da CPU, Vcore e ventoinhas da placa-mãe continuam sem suporte (decisão 1).
 - Sinal Wi-Fi ainda não é lido.
 
 ## Próxima etapa
 
-Conferir o diagnóstico no computador de destino. Depois, a Fase 4: página central de sensores, temperaturas detalhadas da GPU e alertas com limites próprios.
+A versão 0.4.0 traz dois recursos pedidos pelo usuário. Depois, a Fase 4: página central de sensores, temperaturas detalhadas da GPU e alertas com limites próprios.

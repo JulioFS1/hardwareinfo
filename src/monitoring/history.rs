@@ -92,8 +92,9 @@ impl MetricStore {
         });
         // Textos não têm histórico; uma falha de leitura entra como lacuna.
         let is_text = matches!(sample.outcome(), Outcome::Value(Value::Text(_)));
+        let skip = is_text || sample.metric.is_per_app();
         series.latest = sample;
-        if is_text {
+        if skip {
             return;
         }
         series.points.push_back(point);
