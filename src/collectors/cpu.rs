@@ -114,7 +114,7 @@ fn sensors(readings: CpuReadings) -> Vec<MetricSample> {
     let clocks = readings.clocks.as_ref().map_err(Clone::clone);
     let average = clocks.clone().and_then(|clocks| {
         let sum: f64 = clocks.iter().sum();
-        provided((!clocks.is_empty()).then(|| sum / clocks.len() as f64))
+        provided((!clocks.is_empty()).then_some(sum / clocks.len() as f64))
     });
     let highest = clocks
         .clone()

@@ -267,7 +267,7 @@ impl ThermalSensors {
             .map(|(name, value)| ThermalZone {
                 name: name.trim_start_matches(r"\_TZ.").to_owned(),
                 // Zero kelvin é um campo que o firmware não preencheu.
-                celsius: provided((value > 0.0).then(|| value / scale - 273.15)),
+                celsius: provided((value > 0.0).then_some(value / scale - 273.15)),
             })
             .collect())
     }

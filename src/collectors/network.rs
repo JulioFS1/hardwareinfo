@@ -62,7 +62,7 @@ fn rates(before: Reading, now: Reading) -> Option<Rates> {
     let seconds = now.at.duration_since(before.at).as_secs_f64();
     let received = now.received.checked_sub(before.received)?;
     let sent = now.sent.checked_sub(before.sent)?;
-    (seconds > 0.0).then(|| (received as f64 / seconds, sent as f64 / seconds))
+    (seconds > 0.0).then_some((received as f64 / seconds, sent as f64 / seconds))
 }
 
 impl Collector for NetworkCollector {

@@ -222,7 +222,7 @@ fn with_nvml(gpu: &Device, common: GpuReadings) -> GpuReadings {
             .map(f64::from),
         power_load: power.clone().and_then(|power| {
             let limit = limit.clone()?;
-            provided((limit > 0.0).then(|| power / limit * 100.0))
+            provided((limit > 0.0).then_some(power / limit * 100.0))
         }),
         watts: power,
         limit_watts: limit,
@@ -299,7 +299,9 @@ fn with_driver_data(luids: Field<&[u64]>, common: GpuReadings) -> GpuReadings {
     };
     let filled = |value: u32| provided((value > 0).then_some(f64::from(value)));
     GpuReadings {
-        memory_mhz: provided((data.MemoryFrequency > 0).then(|| data.MemoryFrequency as f64 / 1e6)),
+        memory_mhz: provided(
+            (data.MemoryFrequency > 0).then_some(data.MemoryFrequency as f64 / 1e6),
+        ),
         celsius: filled(data.Temperature).map(|tenths| tenths / 10.0),
         power_load: filled(data.Power).map(|tenths| tenths / 10.0),
         fans: filled(data.FanRPM).map(|rpm| {

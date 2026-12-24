@@ -128,7 +128,7 @@ fn volume(out: &mut Batch, device: DeviceId, volume: VolumeInfo) {
         label => format!("{}: {label}", volume.letter),
     };
     let used = volume.total.saturating_sub(volume.free);
-    let usage = (volume.total > 0).then(|| used as f64 / volume.total as f64 * 100.0);
+    let usage = (volume.total > 0).then_some(used as f64 / volume.total as f64 * 100.0);
     out.device(device)
         .from(Source::OperatingSystem, Origin::Detected)
         .text(metric::VOLUME_NAME, Ok(name))

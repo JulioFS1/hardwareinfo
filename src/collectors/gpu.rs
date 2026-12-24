@@ -51,7 +51,7 @@ fn readings(index: usize, gpu: GpuReadings) -> Vec<MetricSample> {
     let engine = |get: fn(&EngineUsage) -> f64| gpu.engines.as_ref().map(get).map_err(Clone::clone);
     let vram_usage = gpu.vram_used.clone().and_then(|used| {
         let total = gpu.vram_total.clone()?;
-        provided((total > 0).then(|| used as f64 / total as f64 * 100.0))
+        provided((total > 0).then_some(used as f64 / total as f64 * 100.0))
     });
     let mut out = Batch::new(device.clone(), Source::GpuDriver);
     out.from(Source::GpuDriver, Origin::Measured)
