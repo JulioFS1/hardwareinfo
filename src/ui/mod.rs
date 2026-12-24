@@ -3,8 +3,10 @@
 mod alerts;
 mod app_ranking;
 mod charts;
+mod closing;
 mod cpu;
 mod dashboard;
+mod devices;
 mod diagnostics;
 mod disk_map;
 mod gpu;
@@ -91,6 +93,7 @@ impl eframe::App for HardwareMonitor {
             Page::Motherboard => motherboard::show(ui, state),
             Page::Storage => storage::show(ui, state),
             Page::Sensors => sensors::show(ui, state),
+            Page::Devices => devices::show(ui, state),
             Page::Network => network::show(ui, state),
             Page::Power => power::show(ui, state),
             Page::Monitoring => monitoring::show(ui, state),
@@ -98,5 +101,7 @@ impl eframe::App for HardwareMonitor {
             Page::Settings => settings::show(ui, state),
             page => planned::show(ui, state, page),
         });
+        closing::show(ui, state);
+        devices::confirmation(ui, state);
     }
 }

@@ -117,15 +117,6 @@ impl Page {
             })
         };
         match self {
-            Self::Devices => plan(
-                5,
-                &[
-                    "Árvore de dispositivos e drivers",
-                    "Conexão e desconexão em tempo real",
-                    "Ativar, desativar e ejetar com confirmação",
-                ],
-                &[ProbeId::Devices, ProbeId::Privileges],
-            ),
             Self::Fingerprint => plan(
                 6,
                 &[
@@ -150,6 +141,7 @@ impl Page {
             | Self::Motherboard
             | Self::Storage
             | Self::Sensors
+            | Self::Devices
             | Self::Network
             | Self::Power
             | Self::Monitoring

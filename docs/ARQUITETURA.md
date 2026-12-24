@@ -25,6 +25,19 @@ ui -> app -> monitoring -> collectors -> platform -> core
 
 Não é um coletor, porque só roda quando o usuário pede. `monitoring::disk_scan` percorre as pastas com quatro threads e devolve uma árvore (`core::disk_usage::Tree`). `app::disk_usage` guarda o alvo, o andamento e a pasta aberta; `ui::treemap` calcula e desenha o mapa. Descartar a análise a interrompe.
 
+## Dispositivos
+
+Também não é um coletor: a lista tem hierarquia e muda por aviso do sistema, e não por intervalo.
+
+1. `platform::devices` lê todos os dispositivos, presentes ou não. `core::devices` classifica, define o estado e guarda as regras de proteção, tudo testável sem Windows.
+2. `monitoring::device_monitor` refaz a lista quando o Windows avisa que algo mudou e, por garantia, a cada minuto. `app::devices` compara duas listas para montar o histórico de mudanças.
+3. Uma operação passa por `Inventory::check` duas vezes: ao habilitar o botão e, em `monitoring::device_control`, logo antes de aplicar.
+4. Só desativar e reativar exigem administrador. O aplicativo executa a si mesmo com `--dispositivo <operação> <identificador>` para aquela única mudança, e o Windows pede a autorização. A janela principal nunca roda elevada por isso.
+
+## Fechar aplicativos
+
+`app::closing` lista os processos de um aplicativo e fecha os que o usuário marcou, em `platform::windows::closing`. Um processo é reconhecido pelo número e pelo instante de criação, porque o Windows reaproveita números.
+
 ## Garantias
 
 - **Indisponível nunca vira zero.** O valor de uma leitura fica em `Outcome::Value`. Sem valor, só existe `Outcome::Missing`, com estado e motivo.

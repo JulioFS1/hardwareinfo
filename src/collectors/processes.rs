@@ -82,10 +82,10 @@ fn group(
     let mut apps: BTreeMap<_, App> = BTreeMap::new();
     let mut owners = HashMap::new();
     for process in &readings.processes {
-        let name = process.description.as_ref().unwrap_or(&process.executable);
+        let name = process.app_name().to_owned();
         let key = (process.executable.to_lowercase(), name.clone());
         let app = apps.entry(key.clone()).or_default();
-        app.name.clone_from(name);
+        app.name.clone_from(&name);
         app.processes += 1;
         app.is_system = process.is_system;
         app.memory += process.memory;

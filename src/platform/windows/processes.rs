@@ -52,14 +52,19 @@ struct Image {
     is_system: bool,
 }
 
-pub struct ProcessSensors {
-    counters: Field<Counters>,
+/// Lista de processos, com o que já se sabe de cada um.
+pub struct ProcessList {
     buffer: Vec<u64>,
     /// Por número e instante de criação do processo.
     images: HashMap<(u32, i64), Image>,
     /// Dispositivo de cada unidade, como `\Device\HarddiskVolume3` e `C:`.
     drives: Vec<(String, String)>,
     windows_dir: String,
+}
+
+pub struct ProcessSensors {
+    counters: Field<Counters>,
+    list: ProcessList,
 }
 
 const ENGINES: usize = 0;
@@ -75,20 +80,14 @@ impl ProcessSensors {
             // Uma falha aqui se repete, e é informada, na primeira leitura.
             let _ = counters.collect();
         }
-        let mut directory = [0; 260];
-        // SAFETY: o tamanho do buffer vai junto com ele.
-        unsafe { GetSystemWindowsDirectoryW(Some(&mut directory)) };
         Self {
             counters,
-            buffer: vec![0; 64 * 1024],
-            images: HashMap::new(),
-            drives: drives(),
-            windows_dir: format!("{}\\", wide_to_string(&directory)).to_lowercase(),
+            list: ProcessList::new(),
         }
     }
 
     pub fn read(&mut self) -> Field<ProcessReadings> {
-        let processes = self.processes()?;
+        let processes = self.list.read()?;
         let counters = self.counters.as_ref().map_err(Clone::clone);
         let counters = counters.and_then(|c| c.collect().map(|()| c));
         Ok(ProcessReadings {
@@ -97,8 +96,22 @@ impl ProcessSensors {
             gpu_memory: counters.and_then(|c| c.values(MEMORY)),
         })
     }
+}
 
-    fn processes(&mut self) -> Field<Vec<Process>> {
+impl ProcessList {
+    pub fn new() -> Self {
+        let mut directory = [0; 260];
+        // SAFETY: o tamanho do buffer vai junto com ele.
+        unsafe { GetSystemWindowsDirectoryW(Some(&mut directory)) };
+        Self {
+            buffer: vec![0; 64 * 1024],
+            images: HashMap::new(),
+            drives: drives(),
+            windows_dir: format!("{}\\", wide_to_string(&directory)).to_lowercase(),
+        }
+    }
+
+    pub fn read(&mut self) -> Field<Vec<Process>> {
         self.query()?;
         let size = size_of_val(self.buffer.as_slice());
         // SAFETY: qualquer padrão de bits é válido para `u8`.

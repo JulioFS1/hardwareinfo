@@ -162,7 +162,8 @@ pub fn dxgi() -> ProbeResult {
     }
 }
 
-fn system_file(name: &str) -> Option<PathBuf> {
+/// Arquivo da pasta `System32`.
+pub fn system_file(name: &str) -> Option<PathBuf> {
     let mut buffer = [0u16; 260];
     // SAFETY: o buffer é válido e seu tamanho acompanha a fatia.
     let length = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;

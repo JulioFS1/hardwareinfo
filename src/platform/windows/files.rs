@@ -155,8 +155,16 @@ fn extended(path: &Path) -> String {
     }
 }
 
-/// Encerra o COM da thread quando a janela fecha.
-struct Com;
+/// Uso do COM na thread atual, encerrado quando sai de escopo.
+pub struct Com(());
+
+impl Com {
+    pub fn start() -> windows::core::Result<Self> {
+        // SAFETY: cada início bem-sucedido é desfeito uma vez, em `drop`.
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
+        Ok(Self(()))
+    }
+}
 
 impl Drop for Com {
     fn drop(&mut self) {
@@ -170,11 +178,10 @@ pub fn pick_folder() -> Field<Option<PathBuf>> {
 }
 
 fn show_dialog() -> windows::core::Result<Option<PathBuf>> {
+    let _com = Com::start()?;
     // SAFETY: a janela é criada, usada e liberada nesta mesma thread, com o COM
     // inicializado; o texto devolvido é copiado antes de ser liberado.
     unsafe {
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
-        let _com = Com;
         let dialog: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
         let options = dialog.GetOptions()?;

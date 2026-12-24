@@ -35,6 +35,14 @@
 33. **Zonas térmicas pelos contadores do Windows.** O WMI só as mostra a administradores. São valores do firmware, que podem ser fixos e não equivalem à temperatura da CPU.
 34. **Hotspot, tensão e temperatura da VRAM em placas NVIDIA de consumo.** A NVML não os oferece, e as funções que outros programas usam não são documentadas. Ficam como "Não suportado".
 35. **Limitação da CPU pelo desempenho permitido.** O contador mostra que há um limite, mas não se a causa é energia ou temperatura.
+36. **Desativar vale até reiniciar, por padrão.** É o comportamento do Windows 10 e 11 quando não se pede o contrário, e serve de saída se a pessoa perder o vídeo ou o teclado. A opção permanente fica ao lado.
+37. **Elevação para uma única operação.** O aplicativo se executa como administrador só para aquela mudança. Rodar tudo elevado exporia a coleta inteira sem necessidade.
+38. **Proteção por dependência.** Não basta proteger o disco: desativar a controladora em que ele está tem o mesmo efeito. A regra olha o dispositivo e tudo o que depende dele. São bloqueados discos, componentes do sistema e de segurança, e o último vídeo, teclado ou mouse ativo.
+39. **Todo armazenamento é protegido, e não só o do sistema.** É mais restritivo que a seção 3.8, mas dispensa adivinhar de qual disco o Windows depende. Para unidades removíveis existe a opção de ejetar.
+40. **Desinstalação de dispositivos fora desta versão.** A seção 3.8 a coloca em uma etapa avançada. O botão "Abrir no Windows" leva à janela em que ela existe.
+41. **Identificador do dispositivo oculto quando revela a unidade.** O fim dele pode ser o número de série ou o endereço Bluetooth. No diagnóstico entram só quantidades.
+42. **Fechar aplicativos primeiro com um pedido.** "Fechar" equivale ao botão X da janela. "Forçar" é um segundo passo, com aviso de perda. Tudo o que está na pasta do Windows é protegido, mesmo o que o Gerenciador de Tarefas deixaria encerrar.
+43. **Sem elevação para fechar aplicativos.** O que foi aberto como administrador é recusado com explicação.
 
 ## Bibliotecas
 

@@ -28,6 +28,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      # Desativa e reativa um dispositivo desta máquina temporária.
+      - run: cargo test --locked --test devices -- --ignored --nocapture
       - run: cargo build --release --locked
       - uses: actions/upload-artifact@v4
         with:

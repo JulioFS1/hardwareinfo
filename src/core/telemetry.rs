@@ -126,6 +126,13 @@ pub struct Process {
     pub memory: u64,
 }
 
+impl Process {
+    /// Nome do aplicativo ou, sem ele, o do executável.
+    pub fn app_name(&self) -> &str {
+        self.description.as_deref().unwrap_or(&self.executable)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ProcessReadings {
     pub processes: Vec<Process>,

@@ -225,13 +225,19 @@ fn domain_watts(meters: &[(String, f64)], domain: &str) -> Field<f64> {
     let packages = meters
         .iter()
         .filter(|(name, _)| name.starts_with("RAPL_Package") && name.ends_with(domain));
-    let total: f64 = packages.map(|(_, milliwatts)| milliwatts / 1000.0).sum();
-    // Algo ligado nunca consome zero: o medidor existe, mas não mede.
+    let watts: Vec<f64> = packages
+        .map(|(_, milliwatts)| milliwatts / 1000.0)
+        .collect();
+    let total: f64 = watts.iter().sum();
     if total > 0.0 {
-        Ok(total)
-    } else {
-        Err(no_meter())
+        return Ok(total);
     }
+    if watts.is_empty() {
+        return Err(no_meter());
+    }
+    // Algo ligado nunca consome zero: o medidor existe, mas não mede.
+    let detail = "o processador tem este medidor, mas ele não registra consumo";
+    Err(CollectorError::Unsupported(detail.into()))
 }
 
 /// Zonas térmicas do firmware. Ao contrário do WMI, os contadores não exigem

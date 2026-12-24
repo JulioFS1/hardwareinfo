@@ -18,7 +18,7 @@ use crate::{
 };
 
 pub fn show(ui: &mut Ui, state: &mut AppState) {
-    panel(ui, "Uso por aplicativo", |ui| {
+    let clicked = panel(ui, "Uso por aplicativo", |ui| {
         controls(ui, state);
         ui.add_space(4.0);
         let view = &state.settings.apps;
@@ -28,15 +28,20 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
         if shown.is_empty() {
             let hint = "Escolha ao menos um recurso acima.";
             ui.label(RichText::new(hint).color(palette(ui).muted));
-            return;
+            return None;
         }
         ui.spacing_mut().item_spacing.x = 2.0 * GAP;
         ui.columns(shown.len(), |columns| {
+            let mut clicked = None;
             for (ui, resource) in columns.iter_mut().zip(shown) {
-                column(ui, state, &apps, resource);
+                clicked = column(ui, state, &apps, resource).or(clicked);
             }
-        });
+            clicked
+        })
     });
+    if let Some(name) = clicked {
+        state.closing.open(name);
+    }
 }
 
 fn controls(ui: &mut Ui, state: &mut AppState) {
@@ -69,10 +74,14 @@ fn controls(ui: &mut Ui, state: &mut AppState) {
         let options = ROW_CHOICES.map(|rows| (rows, format!("{rows}")));
         choices(ui, "linhas", &mut view.rows, options);
     });
+    let hint = "Clique em um aplicativo para ver os processos ou fechá-lo.";
+    let text = RichText::new(hint).font(theme::sans(12.5));
+    ui.label(text.color(palette(ui).muted));
     state.update_settings(settings);
 }
 
-fn column(ui: &mut Ui, state: &AppState, apps: &[App], resource: Resource) {
+/// Devolve o aplicativo em que o usuário clicou.
+fn column(ui: &mut Ui, state: &AppState, apps: &[App], resource: Resource) -> Option<String> {
     let p = palette(ui);
     ui.spacing_mut().item_spacing.y = 0.0;
     let (device, name) = resource.total();
@@ -100,14 +109,18 @@ fn column(ui: &mut Ui, state: &AppState, apps: &[App], resource: Resource) {
         ui.label(RichText::new(text).font(theme::sans(12.5)).color(p.muted));
     }
     let capacity = resource.capacity(&state.store);
+    let mut clicked = None;
     for (app, sample) in rows.iter().take(state.settings.apps.rows) {
-        row(ui, state, app, sample, capacity);
+        if row(ui, state, app, sample, capacity) {
+            clicked = Some(app.name.clone());
+        }
     }
     let hidden = rows.len().saturating_sub(state.settings.apps.rows);
     if hidden > 0 {
         let text = format!("e mais {hidden}");
         ui.label(RichText::new(text).font(theme::sans(12.0)).color(p.muted));
     }
+    clicked
 }
 
 /// Por que a lista está vazia.
@@ -128,10 +141,19 @@ fn nothing(state: &AppState, name: Metric) -> String {
     }
 }
 
-fn row(ui: &mut Ui, state: &AppState, app: &App, sample: &MetricSample, capacity: Option<f64>) {
+fn row(
+    ui: &mut Ui,
+    state: &AppState,
+    app: &App,
+    sample: &MetricSample,
+    capacity: Option<f64>,
+) -> bool {
     let p = palette(ui);
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
     let painter = ui.painter_at(rect);
+    if response.hovered() {
+        painter.rect_filled(rect, 0.0, p.background);
+    }
     let y = rect.top() + 11.0;
     let value = format::sample(sample).unwrap_or_default();
     let right = pos2(rect.right(), y);
@@ -158,9 +180,11 @@ fn row(ui: &mut Ui, state: &AppState, app: &App, sample: &MetricSample, capacity
     let share = sample.number().zip(capacity);
     let share = share.map(|(value, capacity)| value / capacity * 100.0);
     bar(&painter, track, share, p);
+    let clicked = response.clicked();
     if response.hovered() {
         response.on_hover_text_at_pointer(details(state, app));
     }
+    clicked
 }
 
 /// Uso dos quatro recursos pelo mesmo aplicativo.
@@ -175,5 +199,6 @@ fn details(state: &AppState, app: &App) -> String {
         let value = value.unwrap_or_else(|| "sem uso".into());
         text += &format!("\n{}: {value}", resource.label());
     }
+    text += "\nClique para ver os processos ou fechar";
     text
 }

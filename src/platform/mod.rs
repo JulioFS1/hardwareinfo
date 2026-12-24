@@ -24,13 +24,16 @@ use std::path::{Path, PathBuf};
 
 use crate::core::{
     compat::Probe,
+    devices::Device,
     disk_usage::Entry,
     hardware::{CpuTopology, DriveInfo, Field, GpuInfo},
-    telemetry::{NetworkAdapter, PowerState},
+    telemetry::{NetworkAdapter, PowerState, Process},
 };
 
 /// Sensores que mantêm consultas abertas entre as leituras.
-pub use inventory::{CpuSensors, DriveSensors, GpuSensors, ProcessSensors, ThermalSensors};
+pub use inventory::{
+    CpuSensors, DeviceWatch, DriveSensors, GpuSensors, ProcessSensors, ThermalSensors,
+};
 
 /// Tempo acumulado de um processador lógico desde a inicialização. A unidade
 /// depende da plataforma, mas é a mesma nos dois campos.
@@ -52,6 +55,14 @@ pub struct FirmwareState {
 pub struct Commit {
     pub used: u64,
     pub limit: u64,
+}
+
+/// Resultado de uma mudança que o sistema aceitou.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Applied {
+    Done,
+    /// Só termina quando o computador reiniciar.
+    NeedsRestart,
 }
 
 /// Verificações de compatibilidade aplicáveis a esta plataforma.
@@ -120,4 +131,62 @@ pub fn list_dir(path: &Path) -> Field<Vec<Entry>> {
 /// `None` quando ele desiste.
 pub fn pick_folder() -> Field<Option<PathBuf>> {
     inventory::pick_folder()
+}
+
+/// Dispositivos presentes e os que já estiveram neste computador.
+pub fn devices() -> Field<Vec<Device>> {
+    inventory::devices()
+}
+
+/// Exige administrador. Sem `persist`, vale até o computador reiniciar.
+pub fn disable_device(id: &str, persist: bool) -> Field<Applied> {
+    inventory::disable_device(id, persist)
+}
+
+/// Exige administrador.
+pub fn enable_device(id: &str) -> Field<Applied> {
+    inventory::enable_device(id)
+}
+
+/// Remoção segura.
+pub fn eject_device(id: &str) -> Field<Applied> {
+    inventory::eject_device(id)
+}
+
+/// Propriedades de um dispositivo, na janela do próprio sistema.
+pub fn show_device_properties(id: &str) -> Field<()> {
+    inventory::show_device_properties(id)
+}
+
+pub fn show_device_manager() -> Field<()> {
+    inventory::show_device_manager()
+}
+
+pub fn is_elevated() -> bool {
+    inventory::is_elevated()
+}
+
+/// Executa este programa como administrador, com a autorização do usuário, e
+/// devolve o código de saída.
+pub fn run_elevated(arguments: &[&str]) -> Field<u32> {
+    inventory::run_elevated(arguments)
+}
+
+pub fn running_processes() -> Field<Vec<Process>> {
+    inventory::running_processes()
+}
+
+pub fn is_running(process: &Process) -> bool {
+    inventory::is_running(process)
+}
+
+/// Pede às janelas dos processos que se fechem. Devolve quantas receberam o
+/// pedido.
+pub fn close_windows(processes: &[Process]) -> Field<usize> {
+    inventory::close_windows(processes)
+}
+
+/// Encerra o processo sem que ele possa salvar nada.
+pub fn terminate(process: &Process) -> Field<()> {
+    inventory::terminate(process)
 }

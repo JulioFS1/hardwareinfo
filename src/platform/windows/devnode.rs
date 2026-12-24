@@ -1,15 +1,18 @@
-//! Dispositivos presentes e suas propriedades (Configuration Manager).
+//! Dispositivos e suas propriedades (Configuration Manager).
 
 use windows::{
     Win32::{
         Devices::{
             DeviceAndDriverInstallation::{
-                CM_GETIDLIST_FILTER_PRESENT, CM_Get_DevNode_PropertyW, CM_Get_Device_ID_List_SizeW,
-                CM_Get_Device_ID_ListW, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CR_SUCCESS,
+                CM_DEVNODE_STATUS_FLAGS, CM_GETIDLIST_FILTER_PRESENT, CM_Get_DevNode_PropertyW,
+                CM_Get_DevNode_Status, CM_Get_Device_ID_List_SizeW, CM_Get_Device_ID_ListW,
+                CM_LOCATE_DEVNODE_FLAGS, CM_LOCATE_DEVNODE_NORMAL, CM_LOCATE_DEVNODE_PHANTOM,
+                CM_Locate_DevNodeW, CM_PROB, CR_SUCCESS, DN_DEVICE_DISCONNECTED, DN_DISABLEABLE,
+                DN_HAS_PROBLEM,
             },
             Properties::{
-                DEVPROP_TYPE_FILETIME, DEVPROP_TYPE_STRING, DEVPROP_TYPE_STRING_LIST,
-                DEVPROP_TYPE_UINT32, DEVPROPTYPE,
+                DEVPKEY_Device_PowerData, DEVPROP_TYPE_BINARY, DEVPROP_TYPE_FILETIME,
+                DEVPROP_TYPE_STRING, DEVPROP_TYPE_STRING_LIST, DEVPROP_TYPE_UINT32, DEVPROPTYPE,
             },
         },
         Foundation::DEVPROPKEY,
@@ -18,7 +21,7 @@ use windows::{
 };
 
 use super::wide_to_string;
-use crate::core::{error::CollectorError, hardware::Field};
+use crate::core::{devices::NodeStatus, error::CollectorError, hardware::Field};
 
 pub struct DevNode(u32);
 
@@ -60,13 +63,40 @@ pub fn present(filter: &str, flag: u32) -> Field<Vec<(String, DevNode)>> {
 }
 
 impl DevNode {
-    fn open(id: &str) -> Option<Self> {
+    /// Só encontra dispositivos presentes.
+    pub fn open(id: &str) -> Option<Self> {
+        Self::locate(id, CM_LOCATE_DEVNODE_NORMAL)
+    }
+
+    /// Encontra também os que já saíram do computador.
+    pub fn open_any(id: &str) -> Option<Self> {
+        Self::locate(id, CM_LOCATE_DEVNODE_PHANTOM)
+    }
+
+    /// Identificador do nó, para as funções `CM_*`.
+    pub fn handle(&self) -> u32 {
+        self.0
+    }
+
+    fn locate(id: &str, flags: CM_LOCATE_DEVNODE_FLAGS) -> Option<Self> {
         let id = HSTRING::from(id);
         let mut node = 0;
         // SAFETY: ponteiros válidos durante a chamada.
-        let code =
-            unsafe { CM_Locate_DevNodeW(&mut node, PCWSTR(id.as_ptr()), CM_LOCATE_DEVNODE_NORMAL) };
+        let code = unsafe { CM_Locate_DevNodeW(&mut node, PCWSTR(id.as_ptr()), flags) };
         (code == CR_SUCCESS).then_some(Self(node))
+    }
+
+    /// Situação de um dispositivo presente.
+    pub fn status(&self) -> Option<NodeStatus> {
+        let (mut flags, mut problem) = (CM_DEVNODE_STATUS_FLAGS::default(), CM_PROB::default());
+        // SAFETY: ponteiros válidos durante a chamada.
+        let code = unsafe { CM_Get_DevNode_Status(&mut flags, &mut problem, self.0, 0) };
+        let has = |flag: CM_DEVNODE_STATUS_FLAGS| flags.0 & flag.0 != 0;
+        (code == CR_SUCCESS).then(|| NodeStatus {
+            problem: has(DN_HAS_PROBLEM).then_some(problem.0),
+            disconnected: has(DN_DEVICE_DISCONNECTED),
+            can_disable: has(DN_DISABLEABLE),
+        })
     }
 
     fn read(&self, key: &DEVPROPKEY, expected: DEVPROPTYPE) -> Option<Vec<u8>> {
@@ -106,6 +136,13 @@ impl DevNode {
     pub fn number(&self, key: &DEVPROPKEY) -> Option<u32> {
         let bytes = self.read(key, DEVPROP_TYPE_UINT32)?;
         Some(u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?))
+    }
+
+    /// Estado de energia mais recente, segundo os dados de energia do nó.
+    pub fn power_state(&self) -> Option<u32> {
+        // `CM_POWER_DATA` começa pelo próprio tamanho e pelo estado atual.
+        let bytes = self.read(&DEVPKEY_Device_PowerData, DEVPROP_TYPE_BINARY)?;
+        Some(u32::from_le_bytes(bytes.get(4..8)?.try_into().ok()?))
     }
 
     /// Data de um FILETIME, no formato dia/mês/ano.

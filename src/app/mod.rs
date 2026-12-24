@@ -1,6 +1,8 @@
 //! Estado do aplicativo, independente da biblioteca gráfica.
 
 pub mod alerts;
+pub mod closing;
+pub mod devices;
 pub mod disk_usage;
 pub mod format;
 pub mod logging;

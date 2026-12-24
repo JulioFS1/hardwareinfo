@@ -11,7 +11,9 @@ use chrono::{Local, TimeDelta, Utc};
 
 use super::{
     alerts::{Alerts, Reading, Rule},
+    closing::Closing,
     data_dir,
+    devices::Devices,
     disk_usage::DiskUsage,
     format,
     navigation::Page,
@@ -39,6 +41,9 @@ pub struct AppState {
     pub store: MetricStore,
     pub probes: ProbeRun,
     pub disk: DiskUsage,
+    pub devices: Devices,
+    /// Aplicativo que o usuário pediu para fechar.
+    pub closing: Closing,
     pub alerts: Alerts,
     /// Aba aberta na página de sensores.
     pub showing_alerts: bool,
@@ -68,6 +73,8 @@ impl AppState {
             store: MetricStore::new(retention(&settings)),
             probes: ProbeRun::start(platform::probes(), notify.clone()),
             disk: DiskUsage::new(notify.clone()),
+            devices: Devices::new(notify.clone()),
+            closing: Closing::new(notify.clone()),
             alerts: Alerts::default(),
             showing_alerts: false,
             app_filter: String::new(),
@@ -99,6 +106,8 @@ impl AppState {
         }
         self.probes.poll();
         self.disk.poll();
+        self.devices.poll();
+        self.closing.poll();
         let mut alerts = std::mem::take(&mut self.alerts);
         alerts.update(&self.settings.alerts, |rule| self.reading(rule));
         self.alerts = alerts;

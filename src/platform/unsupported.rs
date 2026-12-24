@@ -1,12 +1,13 @@
 //! Respostas das plataformas ainda sem coleta própria (Fase 7).
 
-use super::{Commit, FirmwareState};
+use super::{Applied, Commit, FirmwareState};
 use crate::core::{
+    devices::Device,
     error::CollectorError,
     hardware::{CpuTopology, DriveInfo, Field, GpuInfo},
     telemetry::{
-        CpuReadings, DriveActivity, GpuReadings, NetworkAdapter, PowerState, ProcessReadings,
-        ThermalZone,
+        CpuReadings, DriveActivity, GpuReadings, NetworkAdapter, PowerState, Process,
+        ProcessReadings, ThermalZone,
     },
 };
 
@@ -119,6 +120,51 @@ impl ThermalSensors {
         Self
     }
     pub fn read(&self) -> Field<Vec<ThermalZone>> {
+        missing()
+    }
+}
+
+pub fn devices() -> Field<Vec<Device>> {
+    missing()
+}
+pub fn disable_device(_: &str, _: bool) -> Field<Applied> {
+    missing()
+}
+pub fn enable_device(_: &str) -> Field<Applied> {
+    missing()
+}
+pub fn eject_device(_: &str) -> Field<Applied> {
+    missing()
+}
+pub fn show_device_properties(_: &str) -> Field<()> {
+    missing()
+}
+pub fn show_device_manager() -> Field<()> {
+    missing()
+}
+pub fn is_elevated() -> bool {
+    false
+}
+pub fn run_elevated(_: &[&str]) -> Field<u32> {
+    missing()
+}
+pub fn running_processes() -> Field<Vec<Process>> {
+    missing()
+}
+pub fn is_running(_: &Process) -> bool {
+    false
+}
+pub fn close_windows(_: &[Process]) -> Field<usize> {
+    missing()
+}
+pub fn terminate(_: &Process) -> Field<()> {
+    missing()
+}
+
+pub struct DeviceWatch;
+
+impl DeviceWatch {
+    pub fn open(_: Box<dyn Fn() + Send + Sync>) -> Field<Self> {
         missing()
     }
 }

@@ -2,11 +2,11 @@
 
 Identificação, telemetria e diagnóstico de hardware para Windows 10 e 11 x64, em Rust com egui.
 
-Estado atual: **Fase 4 (sensores avançados e alertas)**. Veja [o relatório da fase](docs/FASE-4.md), [a arquitetura](docs/ARQUITETURA.md) e [as decisões técnicas](docs/DECISOES.md).
+Estado atual: **Fase 5 (gerenciamento de dispositivos)**. Veja [o relatório da fase](docs/FASE-5.md), [a arquitetura](docs/ARQUITETURA.md) e [as decisões técnicas](docs/DECISOES.md).
 
 ## Usar
 
-Abra `hardware-monitor.exe`. Não precisa instalar nem executar como administrador.
+Abra `hardware-monitor.exe`. Não precisa instalar nem executar como administrador. Só desativar ou reativar um dispositivo pede autorização.
 
 `hardware-monitor.exe --diagnostico relatorio.json` grava o diagnóstico de compatibilidade sem abrir a janela.
 

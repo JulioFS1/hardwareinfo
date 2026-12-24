@@ -1,7 +1,6 @@
-//! Privilégios, dispositivos e energia.
+//! Privilégios, memória comprometida e energia.
 
 use windows::Win32::{
-    Devices::DeviceAndDriverInstallation::CM_GETIDLIST_FILTER_PRESENT,
     Foundation::{CloseHandle, HANDLE},
     Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation},
     System::{
@@ -11,13 +10,13 @@ use windows::Win32::{
     },
 };
 
-use super::{collector_error, devnode, failure};
+use super::{collector_error, failure};
 use crate::{
     core::{compat::ProbeResult, hardware::Field},
     platform::Commit,
 };
 
-fn is_elevated() -> windows::core::Result<bool> {
+fn read_elevation() -> windows::core::Result<bool> {
     // SAFETY: `elevation` tem o tamanho informado e o token é fechado sempre.
     unsafe {
         let mut token = HANDLE::default();
@@ -36,8 +35,13 @@ fn is_elevated() -> windows::core::Result<bool> {
     }
 }
 
+/// Se este processo já tem direitos de administrador.
+pub fn is_elevated() -> bool {
+    read_elevation().unwrap_or(false)
+}
+
 pub fn privileges() -> ProbeResult {
-    match is_elevated() {
+    match read_elevation() {
         Ok(true) => ProbeResult::ok("executando como administrador"),
         Ok(false) => ProbeResult::ok("usuário comum, como esperado"),
         Err(error) => failure(&error),
@@ -55,24 +59,6 @@ pub fn memory_commit() -> Field<Commit> {
         used: bytes(info.CommitTotal),
         limit: bytes(info.CommitLimit),
     })
-}
-
-fn count_devices(flags: u32) -> Result<usize, u32> {
-    devnode::list(None, flags).map(|ids| ids.len())
-}
-
-pub fn devices() -> ProbeResult {
-    match (count_devices(CM_GETIDLIST_FILTER_PRESENT), count_devices(0)) {
-        (Ok(0), _) => ProbeResult::error("o Windows não listou nenhum dispositivo"),
-        (Ok(present), Ok(all)) => ProbeResult::ok(format!(
-            "{present} dispositivos presentes, {} registrados e ausentes",
-            all.saturating_sub(present)
-        )),
-        (Ok(present), Err(_)) => {
-            ProbeResult::partial(format!("{present} presentes; ausentes não listados"))
-        }
-        (Err(code), _) => ProbeResult::error(format!("código CONFIGRET {code}")),
-    }
 }
 
 pub fn power() -> ProbeResult {

@@ -1,11 +1,14 @@
 //! Coleta e verificações de compatibilidade do Windows.
 //!
-//! Tudo aqui é somente leitura e funciona sem elevação; quando a elevação
-//! faria diferença, o resultado diz isso.
+//! A coleta é somente leitura e funciona sem elevação; quando a elevação
+//! faria diferença, o resultado diz isso. Só `devices`, `closing` e `shell`
+//! alteram algo, e apenas a pedido do usuário.
 
 mod battery;
+mod closing;
 mod cpu;
 mod device_io;
+mod devices;
 mod devnode;
 mod files;
 mod firmware;
@@ -15,12 +18,15 @@ mod network;
 mod perf;
 mod processes;
 mod registry;
+mod shell;
 mod storage;
 mod system;
 mod wmi_probe;
 
 pub use battery::power_state;
+pub use closing::{close_windows, is_running, running_processes, terminate};
 pub use cpu::{cpu_microcode, cpu_nominal_mhz, cpu_times, cpu_topology};
+pub use devices::{DeviceWatch, devices, disable_device, eject_device, enable_device};
 pub use files::{list_dir, pick_folder};
 pub use firmware::{firmware_state, smbios};
 pub use gpu::gpus;
@@ -28,8 +34,9 @@ pub use gpu_sensors::GpuSensors;
 pub use network::network;
 pub use perf::{CpuSensors, DriveSensors, ThermalSensors};
 pub use processes::ProcessSensors;
+pub use shell::{run_elevated, show_device_manager, show_device_properties};
 pub use storage::drives;
-pub use system::memory_commit;
+pub use system::{is_elevated, memory_commit};
 
 use crate::core::{
     compat::{Probe, ProbeId, ProbeResult},
@@ -121,7 +128,7 @@ pub fn probes() -> Vec<Probe> {
             ProbeId::Devices,
             "Configuration Manager",
             "Inventário e árvore de dispositivos",
-            system::devices,
+            devices::probe,
         ),
         probe(
             ProbeId::Storage,

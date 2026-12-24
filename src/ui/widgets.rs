@@ -193,39 +193,9 @@ fn property(ui: &mut Ui, label: &str, sample: Option<&MetricSample>, show_source
         (Some(sample), None) => (sample.status().label().to_owned(), p.muted),
         (None, None) => ("Aguardando leitura".to_owned(), p.muted),
     };
-    let width = ui.available_width();
-    let label_width = (width * 0.3).clamp(120.0, 210.0);
-    let source_width = if show_source { 270.0 } else { 0.0 };
-    let wrap = (width - label_width - source_width).max(100.0);
-    let galley = ui
-        .painter()
-        .layout(text, theme::mono(12.5), color, wrap - 12.0);
-    let height = galley.size().y + 11.0;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
-    let painter = ui.painter_at(rect);
-    if response.hovered() && value.is_some() {
-        painter.rect_filled(rect, 0.0, p.background);
-    }
-    let y = rect.center().y;
-    painter.text(
-        pos2(rect.left(), y),
-        Align2::LEFT_CENTER,
-        label,
-        theme::sans(13.0),
-        p.muted,
-    );
-    let origin = pos2(rect.left() + label_width, y - galley.size().y / 2.0);
-    painter.galley(origin, galley, color);
-    if let Some(sample) = sample.filter(|_| show_source) {
-        painter.text(
-            pos2(rect.right(), y),
-            Align2::RIGHT_CENTER,
-            format!("{} · {}", sample.origin.label(), sample.source.label()),
-            theme::sans(12.0),
-            p.muted,
-        );
-    }
-    divider(&painter, rect, p);
+    let note = sample.filter(|_| show_source);
+    let note = note.map(|s| format!("{} · {}", s.origin.label(), s.source.label()));
+    let response = value_row(ui, label, text, color, value.is_some(), note);
     if let Some(id) = reveal.filter(|_| hidden) {
         if response.clicked() {
             ui.data_mut(|d| d.insert_temp(id, true));
@@ -238,6 +208,87 @@ fn property(ui: &mut Ui, label: &str, sample: Option<&MetricSample>, show_source
     } else if let Some(Outcome::Missing { detail, .. }) = sample.map(MetricSample::outcome) {
         response.on_hover_text_at_pointer(detail);
     }
+}
+
+/// Linha de uma tabela de propriedades: nome, valor e uma nota à direita.
+/// `active` indica que um clique faz algo.
+pub fn value_row(
+    ui: &mut Ui,
+    label: &str,
+    text: String,
+    color: Color32,
+    active: bool,
+    note: Option<String>,
+) -> Response {
+    let p = palette(ui);
+    let width = ui.available_width();
+    let label_width = (width * 0.3).clamp(120.0, 210.0);
+    let note_width = if note.is_some() { 270.0 } else { 0.0 };
+    let wrap = (width - label_width - note_width).max(100.0);
+    let galley = ui
+        .painter()
+        .layout(text, theme::mono(12.5), color, wrap - 12.0);
+    let height = galley.size().y + 11.0;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let painter = ui.painter_at(rect);
+    if response.hovered() && active {
+        painter.rect_filled(rect, 0.0, p.background);
+    }
+    let y = rect.center().y;
+    painter.text(
+        pos2(rect.left(), y),
+        Align2::LEFT_CENTER,
+        label,
+        theme::sans(13.0),
+        p.muted,
+    );
+    let origin = pos2(rect.left() + label_width, y - galley.size().y / 2.0);
+    painter.galley(origin, galley, color);
+    if let Some(note) = note {
+        painter.text(
+            pos2(rect.right(), y),
+            Align2::RIGHT_CENTER,
+            note,
+            theme::sans(12.0),
+            p.muted,
+        );
+    }
+    divider(&painter, rect, p);
+    response
+}
+
+/// Janela sobre a página, que pede uma decisão. Devolve `true` quando o
+/// usuário desiste com Esc ou com um clique fora.
+pub fn dialog(ui: &Ui, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
+    let p = palette(ui);
+    let frame = Frame::new()
+        .fill(p.surface)
+        .stroke(Stroke::new(1.0, p.border))
+        .corner_radius(theme::RADIUS)
+        .inner_margin(Margin::symmetric(18, 15));
+    let modal = egui::Modal::new(egui::Id::unique(("janela", title))).frame(frame);
+    let response = modal.show(ui.ctx(), |ui| {
+        ui.set_width(width);
+        ui.label(
+            RichText::new(title)
+                .font(theme::semibold(16.0))
+                .color(p.text),
+        );
+        ui.add_space(6.0);
+        add(ui);
+    });
+    response.should_close()
+}
+
+/// Botões no fim de uma [`dialog`], da direita para a esquerda.
+pub fn dialog_buttons(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ui.add_space(8.0);
+    // Altura fixa: alinhados à direita, eles ocupariam toda a que sobrasse.
+    let size = vec2(ui.available_width(), 30.0);
+    ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        add(ui);
+    });
 }
 
 /// Barra fina de utilização, de 0 a 100. `None` deixa só o trilho.

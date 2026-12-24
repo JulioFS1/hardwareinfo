@@ -11,6 +11,7 @@ use std::{
 
 use hardware_monitor::{
     app::{logging, state::AppState},
+    monitoring::device_control,
     ui,
 };
 
@@ -23,6 +24,14 @@ fn main() -> ExitCode {
         Some(flag) if flag == "--diagnostico" => {
             let path = args.next().unwrap_or_else(|| "diagnostico.json".into());
             export_diagnostics(Path::new(&path))
+        }
+        Some(flag) if flag == device_control::FLAG => {
+            let mut text = || {
+                args.next()
+                    .and_then(|a| a.into_string().ok())
+                    .unwrap_or_default()
+            };
+            return ExitCode::from(device_control::run_command(&text(), &text()));
         }
         _ => ui::run().map_err(|error| error.to_string()),
     };
