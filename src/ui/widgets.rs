@@ -1,10 +1,10 @@
 //! Componentes compartilhados pelas páginas.
 
-use std::hash::Hash;
+use std::{hash::Hash, sync::Arc, time::Duration};
 
 use eframe::egui::{
-    self, Align, Align2, Color32, Frame, Layout, Margin, Painter, Pos2, Rect, Response, RichText,
-    Sense, Stroke, StrokeKind, Ui, pos2, vec2,
+    self, Align, Align2, Color32, Frame, Galley, Layout, Margin, Painter, Pos2, Rect, Response,
+    RichText, Sense, Stroke, StrokeKind, Ui, pos2, text_selection::LabelSelectionState, vec2,
 };
 
 use super::{
@@ -125,12 +125,13 @@ pub fn status_row(ui: &mut Ui, level: Level, name: &str, label: &str, detail: &s
     let name = painter.layout(name.into(), theme::sans(13.0), p.text, name_width - 10.0);
     let detail = painter.layout(detail.into(), theme::sans(12.5), p.muted, wrap);
     let height = name.size().y.max(detail.size().y) + 11.0;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let sense = Sense::click_and_drag();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense);
     let painter = ui.painter_at(rect);
     let y = rect.center().y;
     level.paint(&painter, pos2(rect.left() + 5.0, y), p);
     let left = |x: f32, h: f32| pos2(rect.left() + x, y - h / 2.0);
-    painter.galley(left(18.0, name.size().y), name, p.text);
+    painter.galley(left(18.0, name.size().y), name.clone(), p.text);
     painter.text(
         pos2(rect.left() + 18.0 + name_width, y),
         Align2::LEFT_CENTER,
@@ -138,9 +139,72 @@ pub fn status_row(ui: &mut Ui, level: Level, name: &str, label: &str, detail: &s
         theme::medium(12.5),
         p.text,
     );
-    painter.galley(left(detail_x, detail.size().y), detail, p.muted);
     divider(&painter, rect, p);
-    response
+    let text = if detail.is_empty() { &name } else { &detail };
+    let text = text.text().to_owned();
+    let origin = left(detail_x, detail.size().y);
+    selectable(ui, &response, origin, detail, p.muted);
+    copy_on_click(ui, response, &text)
+}
+
+/// Texto desenhado em uma área própria, que pode ser selecionado com o mouse e
+/// copiado com Ctrl+C. A área precisa aceitar cliques e arrasto.
+pub fn selectable(ui: &Ui, response: &Response, origin: Pos2, galley: Arc<Galley>, color: Color32) {
+    LabelSelectionState::label_text_selection(ui, response, origin, galley, color, Stroke::NONE);
+}
+
+fn copied_at() -> egui::Id {
+    egui::Id::unique("copiado-em")
+}
+
+/// Copia e avisa, porque o clique sozinho não mostra que deu certo.
+pub fn copy(ui: &Ui, text: impl Into<String>) {
+    ui.ctx().copy_text(text.into());
+    let now = ui.input(|input| input.time);
+    ui.data_mut(|data| data.insert_temp(copied_at(), now));
+}
+
+pub fn copy_on_click(ui: &Ui, response: Response, text: &str) -> Response {
+    if response.clicked() {
+        copy(ui, text);
+    }
+    response.on_hover_text_at_pointer("Clique para copiar")
+}
+
+/// Menu do botão direito, para linhas em que o clique tem outra função.
+pub fn copy_menu(response: &Response, text: &str) {
+    response.context_menu(|ui| {
+        if ui.button("Copiar").clicked() {
+            copy(ui, text);
+            ui.close();
+        }
+    });
+}
+
+/// Aviso de cópia, sobre qualquer página ou janela.
+pub fn copied_notice(ui: &Ui) {
+    const VISIBLE: f64 = 1.5;
+    let Some(at) = ui.data(|data| data.get_temp::<f64>(copied_at())) else {
+        return;
+    };
+    let left = VISIBLE - (ui.input(|input| input.time) - at);
+    if left <= 0.0 {
+        return;
+    }
+    let frame = Frame::new()
+        .fill(theme::NAVY_ACTIVE)
+        .stroke(Stroke::new(1.0, theme::CYAN))
+        .inner_margin(Margin::symmetric(14, 8));
+    egui::Area::new(egui::Id::unique("aviso-de-copia"))
+        .order(egui::Order::Tooltip)
+        .interactable(false)
+        .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -24.0))
+        .show(ui.ctx(), |ui| {
+            let text = RichText::new("Copiado").font(theme::medium(13.0));
+            frame.show(ui, |ui| ui.label(text.color(Color32::WHITE)));
+        });
+    ui.ctx()
+        .request_repaint_after(Duration::from_secs_f64(left));
 }
 
 pub fn divider(painter: &Painter, rect: Rect, p: &Palette) {
@@ -201,10 +265,7 @@ fn property(ui: &mut Ui, label: &str, sample: Option<&MetricSample>, show_source
             ui.data_mut(|d| d.insert_temp(id, true));
         }
     } else if let Some(value) = value {
-        if response.clicked() {
-            ui.ctx().copy_text(value);
-        }
-        response.on_hover_text_at_pointer("Clique para copiar");
+        copy_on_click(ui, response, &value);
     } else if let Some(Outcome::Missing { detail, .. }) = sample.map(MetricSample::outcome) {
         response.on_hover_text_at_pointer(detail);
     }
@@ -229,7 +290,8 @@ pub fn value_row(
         .painter()
         .layout(text, theme::mono(12.5), color, wrap - 12.0);
     let height = galley.size().y + 11.0;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let sense = Sense::click_and_drag();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense);
     let painter = ui.painter_at(rect);
     if response.hovered() && active {
         painter.rect_filled(rect, 0.0, p.background);
@@ -243,7 +305,7 @@ pub fn value_row(
         p.muted,
     );
     let origin = pos2(rect.left() + label_width, y - galley.size().y / 2.0);
-    painter.galley(origin, galley, color);
+    selectable(ui, &response, origin, galley, color);
     if let Some(note) = note {
         painter.text(
             pos2(rect.right(), y),
@@ -277,6 +339,14 @@ pub fn dialog(ui: &Ui, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bo
         ui.add_space(6.0);
         add(ui);
     });
+    // O tamanho de um quadro limita o seguinte: sem outro logo em seguida, o
+    // conteúdo que acabou de crescer ficaria cortado.
+    let size = response.response.rect.size();
+    let id = response.response.id.with("tamanho");
+    if ui.data(|data| data.get_temp(id)) != Some(size) {
+        ui.data_mut(|data| data.insert_temp(id, size));
+        ui.ctx().request_repaint();
+    }
     response.should_close()
 }
 
@@ -408,7 +478,15 @@ pub fn volumes(ui: &mut Ui, state: &AppState, drive: &DeviceId) {
         let usage = state.store.latest(&volume, metric::VOLUME_USAGE);
         let usage = usage.and_then(MetricSample::number);
         let size = vec2(ui.available_width(), 38.0);
-        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+        let summary = format!(
+            "{} ({}): {} livres de {}",
+            text(metric::VOLUME_NAME),
+            text(metric::VOLUME_FS),
+            text(metric::VOLUME_FREE),
+            text(metric::VOLUME_TOTAL)
+        );
+        copy_on_click(ui, response, &summary);
         let painter = ui.painter_at(rect);
         painter.text(
             pos2(rect.left(), rect.top() + 12.0),

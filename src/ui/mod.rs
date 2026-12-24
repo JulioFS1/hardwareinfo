@@ -103,5 +103,6 @@ impl eframe::App for HardwareMonitor {
         });
         closing::show(ui, state);
         devices::confirmation(ui, state);
+        widgets::copied_notice(ui);
     }
 }

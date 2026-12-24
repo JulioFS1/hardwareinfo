@@ -5,7 +5,7 @@ use eframe::egui::{Align2, Button, RichText, ScrollArea, Sense, Stroke, Ui, pos2
 use super::{
     theme::{self, palette},
     treemap::elide,
-    widgets::{Level, dialog, dialog_buttons, divider, toggle},
+    widgets::{Level, copy_menu, dialog, dialog_buttons, divider, toggle},
 };
 use crate::app::{
     closing::{Method, Stage, Target, protection},
@@ -89,7 +89,7 @@ fn content(ui: &mut Ui, target: &mut Target) -> Option<Action> {
             .min_size(size)
             .stroke(Stroke::new(1.5, theme::CYAN));
         if target.confirming_force {
-            let force = Button::new("Forçar encerramento")
+            let force = Button::new("Sim, forçar")
                 .min_size(size)
                 .stroke(Stroke::new(1.5, p.critical));
             if ui.add_enabled(ready, force).clicked() {
@@ -103,7 +103,7 @@ fn content(ui: &mut Ui, target: &mut Target) -> Option<Action> {
         if ui.add_enabled(ready, main).clicked() {
             action = Some(Action::Close(Method::Ask));
         }
-        let force = Button::new("Forçar…").min_size(size);
+        let force = Button::new("Forçar encerramento").min_size(size);
         if ui.add_enabled(ready, force).clicked() {
             target.confirming_force = true;
         }
@@ -177,6 +177,10 @@ fn processes(ui: &mut Ui, target: &mut Target, enabled: bool) {
             let name = elide(ui, &name, font.clone(), detail.left() - left - 8.0);
             painter.text(pos2(left, y), Align2::LEFT_CENTER, name, font, p.text);
             divider(&painter, rect, p);
+            copy_menu(
+                &response,
+                &format!("{} ({})", process.executable, process.id),
+            );
             if response.clicked() && !target.chosen.remove(&process.id) {
                 target.chosen.insert(process.id);
             }

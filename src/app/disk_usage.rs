@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use chrono::{DateTime, Local};
+
 use crate::{
     core::disk_usage::{NodeId, Tree},
     monitoring::{
@@ -37,6 +39,8 @@ pub struct DiskUsage {
     /// Pasta aberta no mapa.
     pub current: NodeId,
     pub error: Option<String>,
+    /// Quando a análise exibida terminou.
+    pub updated_at: Option<DateTime<Local>>,
     scan: Option<DiskScan>,
     picker: Option<Task<Option<PathBuf>>>,
     notify: Notify,
@@ -49,6 +53,7 @@ impl DiskUsage {
             result: None,
             current: Tree::ROOT,
             error: None,
+            updated_at: None,
             scan: None,
             picker: None,
             notify,
@@ -63,9 +68,21 @@ impl DiskUsage {
         self.target = Some(target);
     }
 
+    /// Refaz a última análise. O mapa atual continua na tela até ela terminar.
+    pub fn refresh(&mut self) {
+        let Some(target) = self.target.as_ref().filter(|_| self.scan.is_none()) else {
+            return;
+        };
+        self.error = None;
+        self.scan = Some(DiskScan::start(target.paths(), self.notify.clone()));
+    }
+
     pub fn cancel(&mut self) {
         self.scan = None;
-        self.target = None;
+        // Ao cancelar uma atualização, o mapa anterior ainda vale.
+        if self.result.is_none() {
+            self.target = None;
+        }
     }
 
     /// Andamento, enquanto houver uma análise.
@@ -100,7 +117,14 @@ impl DiskUsage {
         if let Some(result) = self.scan.as_ref().and_then(DiskScan::poll) {
             self.scan = None;
             match result {
-                Ok(result) => self.result = Some(result),
+                Ok(result) => {
+                    let before = self.result.as_ref().map(|r| &r.tree);
+                    self.current = before.map_or(Tree::ROOT, |before| {
+                        result.tree.find_same(before, self.current)
+                    });
+                    self.result = Some(result);
+                    self.updated_at = Some(Local::now());
+                }
                 Err(error) => self.error = Some(error.to_string()),
             }
         }

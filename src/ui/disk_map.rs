@@ -2,12 +2,12 @@
 
 use std::path::PathBuf;
 
-use eframe::egui::{Align, Align2, Layout, Rect, RichText, Sense, Ui, pos2, vec2};
+use eframe::egui::{Align, Align2, Button, Layout, Rect, RichText, Sense, Ui, pos2, vec2};
 
 use super::{
     theme::{self, palette},
     treemap::{self, Paint},
-    widgets::{GAP, bar, panel, toggle},
+    widgets::{GAP, bar, copy_menu, panel, toggle},
 };
 use crate::{
     app::{disk_usage::Target, format, state::AppState},
@@ -103,11 +103,20 @@ fn targets(ui: &mut Ui, state: &mut AppState, volumes: &[(PathBuf, Option<f64>)]
         }
         let is_folder = matches!(current, Some(Target::Folder(_)));
         ui.add_enabled_ui(!state.disk.is_choosing(), |ui| {
-            if toggle(ui, "Escolher pasta…", is_folder).clicked() {
+            if toggle(ui, "Escolher pasta", is_folder).clicked() {
                 state.disk.choose_folder();
             }
         });
-        if let Some(progress) = state.disk.progress() {
+        let progress = state.disk.progress();
+        if state.disk.result.is_some() {
+            ui.separator();
+            let button = ui.add_enabled(progress.is_none(), Button::new("Atualizar"));
+            let hint = "Mede de novo o mesmo alvo e mantém a pasta aberta";
+            if button.on_hover_text(hint).clicked() {
+                state.disk.refresh();
+            }
+        }
+        if let Some(progress) = progress {
             ui.separator();
             let text = format!(
                 "Analisando: {} arquivos, {}",
@@ -196,6 +205,7 @@ fn list(ui: &mut Ui, tree: &Tree, folder: NodeId) -> Option<NodeId> {
         if response.clicked() {
             chosen = Some(id);
         }
+        copy_menu(&response, &name);
         response.on_hover_text_at_pointer(name);
     }
     chosen
@@ -244,7 +254,9 @@ fn notes(ui: &mut Ui, state: &AppState, result: &ScanResult) {
         ));
     }
     let seconds = format::decimal(result.elapsed.as_secs_f64(), 1);
-    notes.push(format!("Análise concluída em {seconds} s"));
+    let at = state.disk.updated_at;
+    let at = at.map_or(String::new(), |at| format!(" às {}", at.format("%H:%M:%S")));
+    notes.push(format!("Análise concluída{at}, em {seconds} s"));
     let text = RichText::new(notes.join(". ") + ".").font(theme::sans(12.0));
     ui.label(text.color(palette(ui).muted));
 }

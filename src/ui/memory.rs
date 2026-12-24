@@ -4,7 +4,7 @@ use eframe::egui::{Align2, Pos2, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use super::{
     theme::{self, palette},
-    widgets::{GAP, panel, properties, trend_panel},
+    widgets::{GAP, copy_on_click, panel, properties, trend_panel},
 };
 use crate::{
     app::state::AppState,
@@ -80,7 +80,8 @@ fn locator(state: &AppState, slot: &DeviceId) -> String {
 /// Desenho de um slot: preenchido quando há módulo, só o contorno quando vazio.
 fn paint_slot(ui: &mut Ui, state: &AppState, slot: &DeviceId) {
     let p = palette(ui);
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 72.0), Sense::hover());
+    let size = vec2(ui.available_width(), 72.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let painter = ui.painter_at(rect);
     let border = Stroke::new(1.0, p.border);
     let line = |row: f32| -> Pos2 { pos2(rect.left() + 12.0, rect.top() + 15.0 + row * 20.0) };
@@ -113,6 +114,7 @@ fn paint_slot(ui: &mut Ui, state: &AppState, slot: &DeviceId) {
     };
     let size = join([metric::MODULE_SIZE, metric::MODULE_GENERATION]);
     let detail = join([metric::MODULE_CONFIGURED, metric::MODULE_VENDOR]);
+    copy_on_click(ui, response, &format!("{name}: {size}, {detail}"));
     write(0.0, name, theme::medium(12.5), p.muted);
     write(1.0, size, theme::mono_medium(14.0), p.text);
     write(2.0, detail, theme::sans(12.0), p.muted);

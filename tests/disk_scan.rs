@@ -9,6 +9,7 @@ use std::{
 };
 
 use hardware_monitor::{
+    app::disk_usage::{DiskUsage, Target},
     core::{
         disk_usage::{NodeKind, SMALL_FILE, Tree},
         error::CollectorError,
@@ -160,4 +161,41 @@ fn files_listed_without_allocation() {
             hidden >> 20
         );
     }
+}
+
+#[test]
+fn refreshing_keeps_the_open_folder_and_the_map() {
+    let folder = Folder::new("atualizar");
+    let inside = folder.0.join("dentro");
+    fs::create_dir(&inside).unwrap();
+    fs::write(inside.join("a"), vec![1; 100_000]).unwrap();
+    let mut disk = DiskUsage::new(Arc::new(|| {}));
+    let wait = |disk: &mut DiskUsage| {
+        while disk.progress().is_some() {
+            thread::sleep(Duration::from_millis(5));
+            disk.poll();
+        }
+    };
+    disk.start(Target::Folder(folder.0.clone()));
+    wait(&mut disk);
+    let opened = |disk: &DiskUsage| {
+        let tree = &disk.result.as_ref().unwrap().tree;
+        let node = tree.get(disk.current).unwrap();
+        (node.name.to_string(), node.files)
+    };
+    let tree = &disk.result.as_ref().unwrap().tree;
+    disk.current = tree.children(Tree::ROOT).next().unwrap().0;
+    assert_eq!(opened(&disk), ("dentro".into(), 1));
+
+    fs::write(inside.join("b"), vec![1; 100_000]).unwrap();
+    disk.refresh();
+    assert!(disk.result.is_some());
+    wait(&mut disk);
+    assert_eq!(opened(&disk), ("dentro".into(), 2));
+
+    // A pasta aberta sumiu: volta para a que a continha.
+    fs::remove_dir_all(&inside).unwrap();
+    disk.refresh();
+    wait(&mut disk);
+    assert_eq!(disk.current, Tree::ROOT);
 }

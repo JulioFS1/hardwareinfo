@@ -10,6 +10,13 @@
 - **Fechar aplicativos (pedido adicional):** um clique em um item de "Uso por aplicativo", no Dashboard, lista os processos e permite fechar ou forçar o encerramento.
 - **Correção:** o consumo da RAM dizia que o Windows não tinha o medidor. Quando ele existe e só registra zero, a mensagem agora diz isso.
 
+### Versão 0.6.1
+
+- **Copiar:** a biblioteca gráfica estava compilada sem acesso à área de transferência do sistema, então toda cópia só valia dentro do aplicativo. Agora funciona, com o aviso "Copiado".
+- **Seleção de texto:** valores podem ser selecionados com o mouse. Um clique copia; onde o clique tem outra função, o botão direito oferece "Copiar".
+- **Botões sem reticências:** "Forçar…" parecia um texto cortado e virou "Forçar encerramento".
+- **Atualizar o mapa de espaço:** mede de novo o mesmo alvo, com o mapa anterior na tela e a mesma pasta aberta.
+
 ## Arquivos
 
 - Novos: `core/devices.rs`, `platform/windows/{devices,closing,shell}.rs`, `monitoring/{device_monitor,device_control,task}.rs`, `app/{devices,closing}.rs`, `ui/{devices,closing}.rs`, `tests/devices.rs`.

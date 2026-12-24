@@ -5,7 +5,7 @@ use eframe::egui::{Align2, Rect, RichText, Sense, TextEdit, Ui, pos2, vec2};
 use super::{
     theme::{self, palette},
     treemap::elide,
-    widgets::{GAP, bar, choices, headline, panel, toggle},
+    widgets::{GAP, bar, choices, copy_menu, headline, panel, toggle},
 };
 use crate::{
     app::{
@@ -181,8 +181,10 @@ fn row(
     let share = share.map(|(value, capacity)| value / capacity * 100.0);
     bar(&painter, track, share, p);
     let clicked = response.clicked();
+    copy_menu(&response, &details(state, app));
     if response.hovered() {
-        response.on_hover_text_at_pointer(details(state, app));
+        let hint = "Clique para ver os processos ou fechar";
+        response.on_hover_text_at_pointer(format!("{}\n{hint}", details(state, app)));
     }
     clicked
 }
@@ -199,6 +201,5 @@ fn details(state: &AppState, app: &App) -> String {
         let value = value.unwrap_or_else(|| "sem uso".into());
         text += &format!("\n{}: {value}", resource.label());
     }
-    text += "\nClique para ver os processos ou fechar";
     text
 }

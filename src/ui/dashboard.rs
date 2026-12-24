@@ -128,7 +128,7 @@ fn collectors(ui: &mut Ui, state: &AppState) {
 fn paint_tile(ui: &mut Ui, state: &AppState, tile: &Tile) {
     let p = palette(ui);
     let size = vec2(ui.available_width(), 104.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let painter = ui.painter_at(rect);
     let border = Stroke::new(1.0, p.border);
     painter.rect(rect, theme::RADIUS, p.surface, border, StrokeKind::Inside);
@@ -145,13 +145,12 @@ fn paint_tile(ui: &mut Ui, state: &AppState, tile: &Tile) {
     let baseline = pos2(inner.left(), inner.top() + 23.0);
     let (value, warning) = headline(state, &tile.device, tile.metric);
     let color = if warning.is_some() { p.muted } else { p.text };
-    painter.text(
-        baseline,
-        Align2::LEFT_TOP,
-        value.as_deref().unwrap_or("—"),
-        theme::mono_medium(22.0),
-        color,
-    );
+    let text = value.clone().unwrap_or_else(|| "—".into());
+    let galley = painter.layout_no_wrap(text, theme::mono_medium(22.0), color);
+    widgets::selectable(ui, &response, baseline, galley, color);
+    if let Some(value) = value.filter(|_| response.clicked()) {
+        widgets::copy(ui, format!("{}: {value}", tile.label));
+    }
     let sample = state.store.latest(&tile.device, tile.metric);
     if let Some(warning) = warning {
         painter.text(
@@ -174,6 +173,7 @@ fn paint_tile(ui: &mut Ui, state: &AppState, tile: &Tile) {
         charts::sparkline(&painter, plot, points, unit);
     }
     if let Some(stats) = state.store.stats(&tile.device, tile.metric) {
-        response.on_hover_text_at_pointer(widgets::stats_text(stats, unit));
+        let stats = widgets::stats_text(stats, unit);
+        response.on_hover_text_at_pointer(format!("{stats}\nClique para copiar"));
     }
 }

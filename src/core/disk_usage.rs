@@ -149,6 +149,21 @@ impl Tree {
         parts.map(|(_, node)| &*node.name).collect()
     }
 
+    /// A mesma pasta em outra análise ou, se ela não existe mais, a mais
+    /// próxima que a continha.
+    pub fn find_same(&self, other: &Self, id: NodeId) -> NodeId {
+        let names = other.ancestors(id);
+        let mut found = Self::ROOT;
+        for (_, wanted) in names.iter().skip(1) {
+            let same = |node: &Node| node.name == wanted.name && node.is_container();
+            match self.children(found).find(|(_, node)| same(node)) {
+                Some((id, _)) => found = id,
+                None => break,
+            }
+        }
+        found
+    }
+
     pub fn denied_count(&self) -> usize {
         self.nodes.iter().filter(|n| n.denied).count()
     }

@@ -4,7 +4,7 @@ use eframe::egui::{Align2, Rect, Sense, Ui, pos2, vec2};
 
 use super::{
     theme::{self, palette},
-    widgets::{GAP, bar, panel, properties, trend_panel},
+    widgets::{GAP, bar, copy_on_click, panel, properties, trend_panel},
 };
 use crate::{
     app::{format, state::AppState},
@@ -107,11 +107,16 @@ fn threads(ui: &mut Ui, state: &AppState) {
         for (index, sample) in samples.iter().enumerate() {
             let ui = &mut cells[index / rows];
             let size = vec2(ui.available_width(), 22.0);
-            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+            let (rect, response) = ui.allocate_exact_size(size, Sense::click());
             let current = state.status(sample) == SampleStatus::Available;
             let value = sample.number().filter(|_| current);
             let text = value.map_or("—".into(), |v| format::number(v, Unit::Percent));
             let clock = state.text(&DeviceId::cpu_thread(index), metric::CPU_CLOCK);
+            let summary = format!(
+                "Thread {index}: {text}, {}",
+                clock.as_deref().unwrap_or("—")
+            );
+            copy_on_click(ui, response, &summary);
             let painter = ui.painter();
             let y = rect.center().y;
             let font = theme::mono(12.0);

@@ -4,7 +4,7 @@ use eframe::egui::{RichText, Ui};
 
 use super::{
     theme::palette,
-    widgets::{GAP, Level, health, panel, properties, status_row},
+    widgets::{GAP, Level, copy, health, panel, properties, status_row},
 };
 use crate::{
     app::{logging, state::AppState},
@@ -53,11 +53,11 @@ fn actions(ui: &mut Ui, state: &mut AppState) {
     let done = state.probes.is_done();
     ui.horizontal(|ui| {
         ui.add_enabled_ui(done, |ui| {
-            if ui.button("Copiar diagnóstico").clicked()
-                && let Ok(json) = serde_json::to_string_pretty(&state.compat_report())
-            {
-                ui.ctx().copy_text(json);
-                state.notice = Some("Diagnóstico copiado".into());
+            if ui.button("Copiar diagnóstico").clicked() {
+                match serde_json::to_string_pretty(&state.compat_report()) {
+                    Ok(json) => copy(ui, json),
+                    Err(error) => state.notice = Some(format!("Não foi possível copiar: {error}")),
+                }
             }
             if ui.button("Salvar em arquivo").clicked() {
                 state.notice = Some(match state.save_compat_report() {

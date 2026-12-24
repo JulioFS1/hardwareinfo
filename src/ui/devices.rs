@@ -8,7 +8,10 @@ use eframe::egui::{
 use super::{
     theme::{self, palette},
     treemap::elide,
-    widgets::{GAP, Level, choices, dialog, dialog_buttons, divider, panel, toggle, value_row},
+    widgets::{
+        GAP, Level, choices, copy_menu, copy_on_click, dialog, dialog_buttons, divider, panel,
+        toggle, value_row,
+    },
 };
 use crate::{
     app::{
@@ -227,6 +230,7 @@ fn row_ui(ui: &mut Ui, inventory: &Inventory, row: &Row, selected: &mut Option<S
     painter.text(pos2(left, y), Align2::LEFT_CENTER, short, font, color);
     divider(&painter, rect, p);
 
+    copy_menu(&response, name);
     let clicked = response.clicked();
     let on_arrow = response
         .interact_pointer_pos()
@@ -374,10 +378,8 @@ fn fact(ui: &mut Ui, label: &str, value: Option<&str>) {
         None => ("Não informado", p.muted),
     };
     let row = value_row(ui, label, text.to_owned(), color, value.is_some(), None);
-    if let Some(value) = value
-        && row.on_hover_text_at_pointer("Clique para copiar").clicked()
-    {
-        ui.ctx().copy_text(value.to_owned());
+    if let Some(value) = value {
+        copy_on_click(ui, row, value);
     }
 }
 
@@ -407,11 +409,7 @@ fn operations(ui: &mut Ui, inventory: &Inventory, device: &Device, busy: bool) -
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         if device.present {
-            let label = if disabled {
-                "Reativar…"
-            } else {
-                "Desativar…"
-            };
+            let label = if disabled { "Reativar" } else { "Desativar" };
             let button = ui.add_enabled(allowed.is_ok() && !busy, Button::new(label));
             if button.clicked() {
                 action = Some(Action::Ask(device.id.clone(), main));
@@ -419,7 +417,7 @@ fn operations(ui: &mut Ui, inventory: &Inventory, device: &Device, busy: bool) -
         }
         if let Some(unit) = inventory.ejectable(device) {
             let allowed = inventory.check(unit, Operation::Eject);
-            let button = ui.add_enabled(allowed.is_ok() && !busy, Button::new("Ejetar…"));
+            let button = ui.add_enabled(allowed.is_ok() && !busy, Button::new("Ejetar"));
             if button.clicked() {
                 action = Some(Action::Ask(unit.id.clone(), Operation::Eject));
             }

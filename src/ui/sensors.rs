@@ -5,7 +5,7 @@ use eframe::egui::{Align2, Id, RichText, Sense, Ui, pos2, vec2};
 use super::{
     alerts, charts,
     theme::{self, palette},
-    widgets::{GAP, choices, divider, headline, panel, status_row},
+    widgets::{GAP, choices, copy_menu, divider, headline, panel, status_row},
 };
 use crate::{
     app::{
@@ -119,6 +119,10 @@ fn row(ui: &mut Ui, state: &AppState, sensor: &Sensor) {
         None => "—".into(),
     };
     let current = value.or(warning.map(str::to_owned)).unwrap_or_default();
+    copy_menu(
+        &response,
+        &format!("{}: {current}", sensor.title(&state.store)),
+    );
     let texts = [
         sensor.title(&state.store),
         current,
