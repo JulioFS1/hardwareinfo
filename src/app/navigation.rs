@@ -1,7 +1,5 @@
 //! Páginas do aplicativo e sua organização na barra lateral.
 
-use crate::core::compat::ProbeId;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Page {
     #[default]
@@ -55,15 +53,6 @@ pub const SECTIONS: &[(Option<&str>, &[Page])] = &[
     ),
 ];
 
-/// Conteúdo previsto de uma página ainda não implementada.
-#[derive(Debug, Clone, Copy)]
-pub struct Plan {
-    pub phase: u8,
-    pub items: &'static [&'static str],
-    /// Fontes que alimentarão a página.
-    pub sources: &'static [ProbeId],
-}
-
 impl Page {
     pub fn title(self) -> &'static str {
         match self {
@@ -104,49 +93,6 @@ impl Page {
             Self::Reports => "Exportação de relatórios técnicos",
             Self::Diagnostics => "Coletores e APIs disponíveis nesta máquina",
             Self::Settings => "Interface e monitoramento",
-        }
-    }
-
-    /// `None` para páginas já implementadas.
-    pub fn plan(self) -> Option<Plan> {
-        let plan = |phase, items, sources| {
-            Some(Plan {
-                phase,
-                items,
-                sources,
-            })
-        };
-        match self {
-            Self::Fingerprint => plan(
-                6,
-                &[
-                    "Hash SHA-256 da configuração, calculado localmente",
-                    "Comparação entre duas assinaturas",
-                ],
-                &[ProbeId::Cpuid, ProbeId::Smbios, ProbeId::Dxgi],
-            ),
-            Self::Reports => plan(
-                6,
-                &[
-                    "Relatórios em JSON, CSV e HTML",
-                    "Versão sem números de série nem endereços MAC",
-                ],
-                &[],
-            ),
-            Self::Dashboard
-            | Self::System
-            | Self::Cpu
-            | Self::Memory
-            | Self::Gpu
-            | Self::Motherboard
-            | Self::Storage
-            | Self::Sensors
-            | Self::Devices
-            | Self::Network
-            | Self::Power
-            | Self::Monitoring
-            | Self::Diagnostics
-            | Self::Settings => None,
         }
     }
 }

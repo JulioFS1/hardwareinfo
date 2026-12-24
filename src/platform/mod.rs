@@ -33,7 +33,8 @@ use crate::core::{
 
 /// Sensores que mantêm consultas abertas entre as leituras.
 pub use inventory::{
-    CpuSensors, DeviceWatch, DriveSensors, GpuSensors, ProcessSensors, ThermalSensors,
+    CpuSensors, DeviceWatch, DriveSensors, GpuSensors, Instance, ProcessSensors, ThermalSensors,
+    Tray, single_instance,
 };
 
 /// Tempo acumulado de um processador lógico desde a inicialização. A unidade
@@ -123,6 +124,35 @@ pub fn power_state() -> Field<PowerState> {
     inventory::power_state()
 }
 
+/// Se o aplicativo abre junto com o Windows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Autostart {
+    On {
+        command: String,
+    },
+    Off,
+    /// Ligado aqui, mas desligado pelo usuário no Gerenciador de Tarefas.
+    BlockedByUser,
+    Unsupported,
+}
+
+/// Escolha feita no ícone da bandeja.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayEvent {
+    Open,
+    TogglePause,
+    Quit,
+}
+
+pub fn autostart() -> Autostart {
+    inventory::autostart()
+}
+
+/// Liga com o comando dado ou desliga com `None`.
+pub fn set_autostart(command: Option<&str>) -> Field<()> {
+    inventory::set_autostart(command)
+}
+
 /// Conteúdo de uma pasta, sem abrir os arquivos.
 pub fn list_dir(path: &Path) -> Field<Vec<Entry>> {
     native::list_dir(path)
@@ -137,6 +167,17 @@ pub fn program_history() -> History {
 /// `None` quando ele desiste.
 pub fn pick_folder() -> Field<Option<PathBuf>> {
     inventory::pick_folder()
+}
+
+/// Como [`pick_folder`], para abrir um arquivo com a extensão dada.
+pub fn open_file(extension: &str) -> Field<Option<PathBuf>> {
+    inventory::open_file(extension)
+}
+
+/// Como [`pick_folder`], para escolher onde gravar. O sistema confirma antes de
+/// substituir um arquivo.
+pub fn save_file(name: &str, extension: &str) -> Field<Option<PathBuf>> {
+    inventory::save_file(name, extension)
 }
 
 /// Dispositivos presentes e os que já estiveram neste computador.

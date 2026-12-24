@@ -38,6 +38,29 @@ const CATALOG: &[(Metric, &str)] = &[
     (metric::BATTERY_RATE, "Potência"),
 ];
 
+/// Indicador guardado no histórico em disco. O de cada thread fica de fora, para
+/// o arquivo não crescer demais.
+pub fn is_archived(device: &DeviceId, metric: Metric) -> bool {
+    !device.0.contains("/thread") && CATALOG.iter().any(|(known, _)| *known == metric)
+}
+
+/// Nome de um componente para gravar. Não usa os que a pessoa escolheu.
+pub fn archive_name(store: &MetricStore, device: &DeviceId) -> String {
+    let description = store.latest(device, metric::NET_DESCRIPTION);
+    let description = description.and_then(format::sample);
+    description.unwrap_or_else(|| device_name(store, device))
+}
+
+/// Lugar do indicador na lista, que segue a ordem dos componentes.
+pub fn position(metric: &str) -> Option<usize> {
+    CATALOG.iter().position(|(known, _)| known.0 == metric)
+}
+
+/// Nome do indicador na lista.
+pub fn label(metric: &str) -> Option<&'static str> {
+    Some(CATALOG[position(metric)?].1)
+}
+
 /// Indicador escolhido, na forma em que é gravado nas configurações.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Watch {

@@ -3,17 +3,18 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use chrono::{DateTime, TimeDelta, Utc};
+use serde::Serialize;
 
 use crate::core::metrics::{DeviceId, Metric, MetricSample, Outcome, SampleStatus, Value};
 
 /// Ponto do histórico. `None` marca uma lacuna, e não um zero.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Point {
     pub at: DateTime<Utc>,
     pub value: Option<f64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Stats {
     pub min: f64,
     pub max: f64,

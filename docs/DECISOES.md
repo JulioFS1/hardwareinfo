@@ -46,6 +46,14 @@
 44. **Data de instalação só quando registrada.** O Windows guarda a data de cada programa, não a de cada arquivo. Um arquivo na pasta de um programa registrado recebe a data dele; os demais mostram a criação no disco, em cinza e com a explicação ao passar o mouse.
 45. **Última execução pelos registros do Windows, e não pelo último acesso.** A data de último acesso muda com antivírus e cópias, e pode estar desligada. São usados o UserAssist (programas abertos pelo Explorer) e o registro de atividade do serviço BAM, que cobre os últimos dias e pode exigir administrador. Nenhum dos dois formatos é documentado. Sem registro, aparece "Não informado".
 46. **Programas de qualquer tamanho na análise.** Arquivos abaixo de 1 MiB são somados por pasta para limitar a memória, mas os `.exe` ficam de fora da soma, para a lista por data ser útil.
+47. **"Atualizar" mede só a pasta aberta.** O resultado é encaixado no mapa anterior, e as pastas acima são recalculadas. Um hard link que já tinha sido contado fora da pasta passa a contar também nela, uma diferença pequena que some na próxima análise completa.
+48. **Assinatura sem identificadores.** O SHA-256 cobre modelos, versões, capacidades e IDs de fabricante. Não entram número de série, MAC, UUID nem unidades removíveis, então dois computadores iguais têm a mesma assinatura. Ela descreve a configuração e não serve para autenticar.
+49. **Assinatura guardada só quando completa.** Se uma fonte falhou, a página diz qual, e nada é gravado. Assim uma falha de leitura não aparece como peça removida.
+50. **Histórico em SQLite, com um resumo por minuto.** São guardados mínimo, máximo e média de cada indicador, em uma thread própria. Um valor por segundo ocuparia 60 vezes mais. Nomes de aplicativos não são gravados. Um arquivo corrompido é renomeado e um novo começa.
+51. **Relatórios sem identificadores por padrão.** Incluir tudo é uma escolha explícita. Os aplicativos abertos nunca entram. No CSV, textos que uma planilha executaria como fórmula são neutralizados; no HTML, tudo é escapado e não há scripts.
+52. **Bandeja com `Shell_NotifyIcon`, sem biblioteca.** Uma janela invisível em uma thread própria responde mesmo com a principal escondida. Logo após o logon, a barra de tarefas pode recusar o ícone, então há novas tentativas a cada 2 s; se em 1 minuto ele não aparecer, a janela volta sozinha.
+53. **Fechar a janela encerra, por padrão.** Continuar na bandeja e abrir com o Windows só valem se a pessoa ligar. A abertura automática usa a chave `Run` do usuário, que dispensa administrador, e respeita quem a desligou no Gerenciador de Tarefas.
+54. **Uma cópia por vez.** Duas gravariam no mesmo histórico. Abrir de novo traz a janela que já existe; se a versão for outra, a antiga encerra e dá lugar à nova.
 
 ## Bibliotecas
 
@@ -54,7 +62,9 @@
 | eframe 0.38 | Interface | MIT ou Apache-2.0 |
 | sysinfo 0.40 | Memória, sistema e processo | MIT |
 | windows 0.62, wmi 0.18 | APIs do Windows | MIT ou Apache-2.0 |
-| windows-registry 0.101 | Leitura das chaves de programas no Registro | MIT ou Apache-2.0 |
+| windows-registry 0.101 | Programas instalados e início com o Windows, no Registro | MIT ou Apache-2.0 |
+| rusqlite 0.44 (com SQLite embutido) | Histórico em disco | MIT; SQLite em domínio público |
+| sha2 0.11 | Assinatura de hardware | MIT ou Apache-2.0 |
 | raw-cpuid 11 | Identificação da CPU | MIT |
 | nvml-wrapper 0.13 | Placas NVIDIA | MIT ou Apache-2.0 |
 | libloading 0.9 | Bibliotecas dos demais fabricantes | ISC |

@@ -30,6 +30,42 @@ pub fn program_history() -> crate::core::program_history::History {
 pub fn pick_folder() -> Field<Option<std::path::PathBuf>> {
     missing()
 }
+pub fn open_file(_: &str) -> Field<Option<std::path::PathBuf>> {
+    missing()
+}
+pub fn save_file(_: &str, _: &str) -> Field<Option<std::path::PathBuf>> {
+    missing()
+}
+pub fn autostart() -> super::Autostart {
+    super::Autostart::Unsupported
+}
+pub fn set_autostart(_: Option<&str>) -> Field<()> {
+    missing()
+}
+
+pub struct Instance;
+
+pub fn single_instance() -> Option<Instance> {
+    Some(Instance)
+}
+
+pub struct Tray;
+
+impl Tray {
+    pub fn start(_: impl Fn() + Send + 'static) -> Field<Self> {
+        missing()
+    }
+    pub fn try_events(&self) -> impl Iterator<Item = super::TrayEvent> {
+        std::iter::empty()
+    }
+    pub fn is_visible(&self) -> bool {
+        false
+    }
+    pub fn set_tip(&self, _: String) {}
+    pub fn set_paused(&self, _: bool) {}
+    pub fn notify(&self, _: String, _: String, _: bool) {}
+}
+
 pub fn cpu_topology() -> Field<CpuTopology> {
     missing()
 }

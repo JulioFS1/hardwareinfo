@@ -123,8 +123,41 @@ fn shared_cursor() -> Id {
     Id::unique("cursor dos gráficos")
 }
 
+/// Período de um gráfico, até a última leitura ou até um instante dado.
+#[derive(Clone, Copy)]
+pub struct Window {
+    pub span: TimeDelta,
+    pub end: Option<DateTime<Utc>>,
+}
+
+impl Window {
+    pub fn until_last(span: TimeDelta) -> Self {
+        Self { span, end: None }
+    }
+
+    fn start_label(self) -> String {
+        match (
+            self.span.num_minutes(),
+            self.span.num_hours(),
+            self.span.num_days(),
+        ) {
+            (.., days @ 2..) => format!("-{days} dias"),
+            (_, hours @ 1.., _) if self.end.is_some() => format!("-{hours} h"),
+            (minutes, ..) => format!("-{minutes} min"),
+        }
+    }
+
+    fn time_format(self) -> &'static str {
+        match self.end {
+            // O disco guarda um valor por minuto.
+            Some(_) => "%d/%m %H:%M",
+            None => "%H:%M:%S",
+        }
+    }
+}
+
 /// Gráfico com eixos e leitura sob o cursor.
-pub fn history(ui: &mut Ui, points: &VecDeque<Point>, window: TimeDelta, height: f32, unit: Unit) {
+pub fn history(ui: &mut Ui, points: &VecDeque<Point>, window: Window, height: f32, unit: Unit) {
     const BOTTOM: f32 = 20.0;
     let p = palette(ui);
     let size = vec2(ui.available_width(), height);
@@ -134,8 +167,11 @@ pub fn history(ui: &mut Ui, points: &VecDeque<Point>, window: TimeDelta, height:
     let painter = ui.painter_at(area);
     let scale = Scale {
         rect,
-        end: points.back().map_or_else(Utc::now, |p| p.at),
-        window,
+        end: window
+            .end
+            .or(points.back().map(|p| p.at))
+            .unwrap_or_else(Utc::now),
+        window: window.span,
         max: ceiling(points, unit),
     };
     // Um gráfico baixo não comporta cinco rótulos.
@@ -157,9 +193,8 @@ pub fn history(ui: &mut Ui, points: &VecDeque<Point>, window: TimeDelta, height:
             p.muted,
         );
     }
-    let minutes = window.num_minutes();
     let labels = [
-        (rect.left(), Align2::LEFT_BOTTOM, format!("-{minutes} min")),
+        (rect.left(), Align2::LEFT_BOTTOM, window.start_label()),
         (rect.right(), Align2::RIGHT_BOTTOM, "agora".to_owned()),
     ];
     for (x, align, text) in labels {
@@ -201,7 +236,7 @@ pub fn history(ui: &mut Ui, points: &VecDeque<Point>, window: TimeDelta, height:
         None => "Sem leitura".into(),
     };
     if hovered.is_some() {
-        let time = point.at.with_timezone(&Local).format("%H:%M:%S");
+        let time = point.at.with_timezone(&Local).format(window.time_format());
         response.on_hover_text_at_pointer(format!("{value}\n{time}"));
         return;
     }

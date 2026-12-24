@@ -1,4 +1,4 @@
-//! Listagem de pastas e escolha de uma pasta pelo usuário.
+//! Listagem de pastas e escolha de pastas e arquivos pelo usuário.
 
 use std::{
     ffi::OsString,
@@ -22,13 +22,13 @@ use windows::{
         },
         UI::{
             Shell::{
-                FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog,
-                SIGDN_FILESYSPATH,
+                Common::COMDLG_FILTERSPEC, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog,
+                FileSaveDialog, IFileDialog, SIGDN_FILESYSPATH,
             },
             WindowsAndMessaging::GetForegroundWindow,
         },
     },
-    core::{HRESULT, HSTRING, w},
+    core::{HRESULT, HSTRING, PCWSTR, w},
 };
 
 use super::{collector_error, device_io::Handle, read};
@@ -176,20 +176,68 @@ impl Drop for Com {
     }
 }
 
-pub fn pick_folder() -> Field<Option<PathBuf>> {
-    show_dialog().map_err(|e| collector_error(&e))
+/// Janela do sistema para escolher uma pasta ou um arquivo.
+#[derive(Clone, Copy)]
+enum Dialog<'a> {
+    Folder,
+    /// Extensão aceita.
+    Open(&'a str),
+    /// Nome sugerido e extensão.
+    Save(&'a str, &'a str),
 }
 
-fn show_dialog() -> windows::core::Result<Option<PathBuf>> {
+pub fn pick_folder() -> Field<Option<PathBuf>> {
+    show_dialog(Dialog::Folder).map_err(|e| collector_error(&e))
+}
+
+pub fn open_file(extension: &str) -> Field<Option<PathBuf>> {
+    show_dialog(Dialog::Open(extension)).map_err(|e| collector_error(&e))
+}
+
+pub fn save_file(name: &str, extension: &str) -> Field<Option<PathBuf>> {
+    show_dialog(Dialog::Save(name, extension)).map_err(|e| collector_error(&e))
+}
+
+fn show_dialog(kind: Dialog<'_>) -> windows::core::Result<Option<PathBuf>> {
     let _com = Com::start()?;
     // SAFETY: a janela é criada, usada e liberada nesta mesma thread, com o COM
-    // inicializado; o texto devolvido é copiado antes de ser liberado.
+    // inicializado; os textos vivem até ela fechar, e o devolvido é copiado
+    // antes de ser liberado.
     unsafe {
-        let dialog: IFileOpenDialog =
-            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
-        let options = dialog.GetOptions()?;
-        dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;
-        dialog.SetTitle(w!("Escolha a pasta a analisar"))?;
+        let class = match kind {
+            Dialog::Save(..) => &FileSaveDialog,
+            _ => &FileOpenDialog,
+        };
+        let dialog: IFileDialog = CoCreateInstance(class, None, CLSCTX_INPROC_SERVER)?;
+        let mut options = dialog.GetOptions()? | FOS_FORCEFILESYSTEM;
+        if let Dialog::Folder = kind {
+            options |= FOS_PICKFOLDERS;
+        }
+        dialog.SetOptions(options)?;
+        let (Dialog::Open(extension) | Dialog::Save(_, extension)) = kind else {
+            dialog.SetTitle(w!("Escolha a pasta a analisar"))?;
+            return result(&dialog);
+        };
+        let label = HSTRING::from(format!("Arquivo {}", extension.to_uppercase()));
+        let pattern = HSTRING::from(format!("*.{extension}"));
+        dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+            pszName: PCWSTR(label.as_ptr()),
+            pszSpec: PCWSTR(pattern.as_ptr()),
+        }])?;
+        dialog.SetDefaultExtension(&HSTRING::from(extension))?;
+        if let Dialog::Save(name, _) = kind {
+            dialog.SetFileName(&HSTRING::from(name))?;
+        }
+        result(&dialog)
+    }
+}
+
+/// Mostra a janela e devolve o caminho escolhido.
+///
+/// SAFETY: chamar na thread que criou a janela, com o COM inicializado.
+unsafe fn result(dialog: &IFileDialog) -> windows::core::Result<Option<PathBuf>> {
+    // SAFETY: garantido por quem chama; o texto é copiado antes de ser liberado.
+    unsafe {
         match dialog.Show(Some(GetForegroundWindow())) {
             Err(e) if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => return Ok(None),
             result => result?,

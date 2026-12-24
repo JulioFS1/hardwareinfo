@@ -174,7 +174,8 @@ fn row(ui: &mut Ui, state: &AppState, sensor: &Sensor) {
     match state.store.points(&sensor.device, sensor.metric) {
         Some(points) if !points.is_empty() => {
             let retention = state.store.retention();
-            charts::history(ui, points, retention, 110.0, sample.unit);
+            let window = charts::Window::until_last(retention);
+            charts::history(ui, points, window, 110.0, sample.unit);
         }
         _ => {
             let text = "Esta leitura não é numérica e não tem histórico.";

@@ -4,19 +4,23 @@ use std::{
     collections::{BTreeMap, HashMap},
     fs, io,
     path::PathBuf,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-use chrono::{Local, TimeDelta, Utc};
+use chrono::{DateTime, Local, TimeDelta, Utc};
 
 use super::{
-    alerts::{Alerts, Reading, Rule},
+    alerts::{Alerts, Condition, Occurrence, Reading, Severity},
     closing::Closing,
     data_dir,
     devices::Devices,
     disk_usage::DiskUsage,
+    exports::{Exports, Ready},
+    fingerprints::{self, Fingerprints},
     format,
     navigation::Page,
+    past::Past,
+    report::{Contents, Report},
     sensors,
     settings::{self, Settings},
     watch,
@@ -25,14 +29,16 @@ use crate::{
     collectors::{self, CollectorInfo},
     core::{
         compat::CompatReport,
+        fingerprint::Fingerprint,
         metrics::{DeviceId, Metric, MetricSample, Outcome, SampleStatus, metric},
     },
     monitoring::{
+        archive::{AlertRecord, Archive, Key, Reply, Size},
         history::{MetricStore, effective_status},
         probes::ProbeRun,
         scheduler::{Event, Health, Monitor, Notify},
     },
-    platform,
+    platform::{self, Autostart},
 };
 
 pub struct AppState {
@@ -51,6 +57,20 @@ pub struct AppState {
     pub app_filter: String,
     /// Aviso da última ação, exibido no cabeçalho.
     pub notice: Option<String>,
+    pub fingerprints: Fingerprints,
+    pub exports: Exports,
+    /// Período exibido na página de monitoramento.
+    pub past: Past,
+    /// Histórico em disco, ou `None` se está desligado ou falhou.
+    pub archive: Option<Archive>,
+    pub archive_size: Size,
+    pub archive_error: Option<String>,
+    pub autostart: Autostart,
+    /// Até quando os avisos do Windows ficam calados.
+    pub silenced_until: Option<DateTime<Utc>>,
+    /// Avisos ainda não entregues ao Windows.
+    toasts: Vec<Toast>,
+    fingerprint_at: Option<Instant>,
     collectors: Vec<CollectorInfo>,
     health: HashMap<&'static str, Health>,
     monitor: Monitor,
@@ -59,7 +79,22 @@ pub struct AppState {
     settings_path: Option<PathBuf>,
 }
 
+/// Aviso para mostrar fora da janela.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Toast {
+    pub title: String,
+    pub text: String,
+    pub urgent: bool,
+}
+
+/// Opção com que o aplicativo abre junto com o Windows, só com o ícone.
+pub const MINIMIZED_FLAG: &str = "--minimizado";
+
+/// Espera antes de tentar de novo uma assinatura com leituras que falharam.
+const FINGERPRINT_RETRY: Duration = Duration::from_secs(60);
+
 impl AppState {
+    /// Não grava nada além das preferências até [`Self::open_files`].
     pub fn new(notify: Notify) -> Self {
         let settings_path = settings::default_path();
         let settings = settings_path
@@ -79,6 +114,16 @@ impl AppState {
             showing_alerts: false,
             app_filter: String::new(),
             notice: None,
+            fingerprints: Fingerprints::default(),
+            exports: Exports::new(notify.clone()),
+            past: Past::default(),
+            archive: None,
+            archive_size: Size::default(),
+            archive_error: None,
+            autostart: Autostart::Unsupported,
+            silenced_until: None,
+            toasts: Vec::new(),
+            fingerprint_at: None,
             collectors: infos,
             health: HashMap::new(),
             monitor: Monitor::start(collectors, &settings.interval_map(), notify.clone()),
@@ -89,9 +134,102 @@ impl AppState {
         }
     }
 
+    /// Abre o que fica guardado entre uma sessão e outra.
+    pub fn open_files(&mut self) {
+        self.fingerprints = Fingerprints::open(data_dir().map(|dir| dir.join("assinaturas")));
+        self.open_archive();
+        self.autostart = platform::autostart();
+        // O programa pode ter mudado de pasta ou de nome desde que foi ligado.
+        if let Autostart::On { command } = &self.autostart
+            && startup_command().is_some_and(|current| current != *command)
+        {
+            self.set_autostart(true);
+        }
+    }
+
+    fn open_archive(&mut self) {
+        self.archive_error = None;
+        // Fecha o anterior antes, para não haver dois no mesmo arquivo.
+        self.archive = None;
+        self.archive = data_dir()
+            .filter(|_| self.settings.archive_days > 0)
+            .map(|dir| {
+                let keep = TimeDelta::days(self.settings.archive_days.into());
+                Archive::start(dir.join("historico.db"), keep, self.notify.clone())
+            });
+        self.past.forget();
+    }
+
+    pub fn clear_archive(&mut self) {
+        if let Some(archive) = &mut self.archive {
+            archive.clear();
+        }
+        self.alerts.clear_ended();
+        self.past.forget();
+    }
+
+    pub fn clear_alerts(&mut self) {
+        self.alerts.clear_ended();
+        if let Some(archive) = &self.archive {
+            archive.forget_alerts();
+            for occurrence in self.alerts.active() {
+                save_alert(archive, occurrence);
+            }
+        }
+    }
+
+    pub fn set_autostart(&mut self, on: bool) {
+        let command = startup_command().filter(|_| on);
+        if let Err(error) = platform::set_autostart(command.as_deref()) {
+            self.notice = Some(format!("O Windows não aceitou a mudança: {error}"));
+        }
+        self.autostart = platform::autostart();
+    }
+
+    /// Resumo para a dica do ícone na bandeja, em até 127 letras.
+    pub fn tray_tip(&self) -> String {
+        if self.paused {
+            return "Hardware Monitor, monitoramento pausado".into();
+        }
+        let readings = [
+            ("CPU", DeviceId::CPU, metric::CPU_USAGE),
+            ("RAM", DeviceId::MEMORY, metric::MEM_USAGE),
+            ("GPU", DeviceId::numbered("gpu", 0), metric::GPU_USAGE),
+            ("GPU", DeviceId::numbered("gpu", 0), metric::GPU_TEMPERATURE),
+        ];
+        let mut tip = String::from("Hardware Monitor");
+        for (name, device, metric) in readings {
+            let sample = self.store.latest(&device, metric);
+            let current = sample.filter(|s| self.status(s) == SampleStatus::Available);
+            if let Some(number) = current.and_then(MetricSample::number) {
+                let unit = if metric == metric::GPU_TEMPERATURE {
+                    "°C"
+                } else {
+                    "%"
+                };
+                tip += &format!("\n{name} {number:.0} {unit}");
+            }
+        }
+        match self.alerts.active().count() {
+            0 => {}
+            1 => tip += "\n1 alerta ativo",
+            count => tip += &format!("\n{count} alertas ativos"),
+        }
+        tip
+    }
+
+    pub fn take_toasts(&mut self) -> Vec<Toast> {
+        std::mem::take(&mut self.toasts)
+    }
+
+    pub fn is_silenced(&self) -> bool {
+        self.silenced_until.is_some_and(|until| Utc::now() < until)
+    }
+
     /// Aplica o que chegou das threads de coleta. Nunca bloqueia.
     pub fn poll(&mut self) {
-        for event in self.monitor.try_events() {
+        let events: Vec<_> = self.monitor.try_events().collect();
+        for event in events {
             match event {
                 Event::Health(id, health) => {
                     self.health.insert(id, health);
@@ -101,7 +239,7 @@ impl AppState {
                         .into_iter()
                         .for_each(|s| self.store.insert_inventory(s));
                 }
-                Event::Samples(id, samples) => self.store.apply(id, samples),
+                Event::Samples(id, samples) => self.receive(id, samples),
             }
         }
         self.probes.poll();
@@ -109,12 +247,148 @@ impl AppState {
         self.devices.poll();
         self.closing.poll();
         let mut alerts = std::mem::take(&mut self.alerts);
-        alerts.update(&self.settings.alerts, |rule| self.reading(rule));
+        alerts.update(&self.settings.alerts, |condition| self.reading(condition));
+        let changed = alerts.take_changed();
         self.alerts = alerts;
+        self.poll_archive();
+        for occurrence in changed {
+            self.alert_changed(&occurrence);
+        }
+        self.past.poll(self.archive.as_ref());
+        self.poll_fingerprint();
+        if let Some(ready) = self.exports.poll(self.archive.as_ref()) {
+            self.export(ready);
+        }
     }
 
-    /// Leitura atual de uma regra. Dados antigos não contam.
-    fn reading(&self, rule: &Rule) -> Option<Reading> {
+    fn receive(&mut self, collector: &'static str, samples: Vec<MetricSample>) {
+        let archived: Vec<_> = samples
+            .iter()
+            .filter(|s| self.archive.is_some() && watch::is_archived(&s.device, s.metric))
+            .cloned()
+            .collect();
+        self.store.apply(collector, samples);
+        let Some(archive) = &mut self.archive else {
+            return;
+        };
+        for sample in archived {
+            let key = Key {
+                device: sample.device.0.to_string(),
+                metric: sample.metric.0.to_owned(),
+                name: watch::archive_name(&self.store, &sample.device),
+            };
+            archive.add(key, &sample);
+        }
+    }
+
+    fn poll_archive(&mut self) {
+        let Some(archive) = &self.archive else {
+            return;
+        };
+        let replies: Vec<_> = archive.try_replies().collect();
+        for reply in replies {
+            match reply {
+                Reply::Size(size) => self.archive_size = size,
+                Reply::Alerts(records) => {
+                    let saved = records.iter();
+                    let saved = saved.filter_map(|r| serde_json::from_str(&r.json).ok());
+                    self.alerts.restore(saved);
+                }
+                Reply::Failed(error) => {
+                    self.archive_error = Some(error);
+                    self.archive = None;
+                }
+            }
+        }
+    }
+
+    fn alert_changed(&mut self, occurrence: &Occurrence) {
+        if let Some(archive) = &self.archive {
+            save_alert(archive, occurrence);
+        }
+        let wanted = self.settings.notifications && occurrence.rule.notify;
+        if occurrence.is_active() && wanted && !self.is_silenced() {
+            let value = format::number(occurrence.worst, occurrence.unit);
+            let limit = format::number(occurrence.rule.limit, occurrence.unit);
+            let direction = occurrence.rule.direction.label().to_lowercase();
+            self.toasts.push(Toast {
+                title: format!("{}: {value}", occurrence.title),
+                text: format!(
+                    "{}. O limite é {direction} {limit}.",
+                    occurrence.rule.severity.label()
+                ),
+                urgent: occurrence.rule.severity >= Severity::High,
+            });
+        }
+    }
+
+    /// Calcula a assinatura quando tudo já foi lido e, se faltou algo, tenta de
+    /// novo de tempos em tempos.
+    fn poll_fingerprint(&mut self) {
+        let is_done = |f: &Fingerprint| f.is_complete();
+        if self.fingerprints.current.as_ref().is_some_and(is_done)
+            || self
+                .fingerprint_at
+                .is_some_and(|at| at.elapsed() < FINGERPRINT_RETRY)
+            || self.devices.inventory.is_none()
+            || !self.collected()
+        {
+            return;
+        }
+        self.refresh_fingerprint();
+    }
+
+    pub fn refresh_fingerprint(&mut self) {
+        self.fingerprint_at = Some(Instant::now());
+        let inventory = self.devices.inventory.as_ref();
+        let inventory = inventory.and_then(|inventory| inventory.as_ref().ok());
+        let fingerprint = fingerprints::build(&self.store, inventory);
+        match self.fingerprints.update(fingerprint) {
+            Ok(false) => {}
+            Ok(true) => self.toasts.push(Toast {
+                title: "A configuração do computador mudou".into(),
+                text: "Veja o que mudou na página Assinatura.".into(),
+                urgent: false,
+            }),
+            Err(error) => {
+                tracing::warn!(%error, "assinatura não guardada");
+                self.notice = Some(format!("Assinatura não guardada: {error}"));
+            }
+        }
+    }
+
+    fn export(&mut self, ready: Ready) {
+        let current = self.fingerprints.current.as_ref();
+        match ready {
+            Ready::Report(options, path, history) => {
+                let inventory = self.devices.inventory.as_ref();
+                let contents = Contents {
+                    store: &self.store,
+                    inventory: inventory.and_then(|inventory| inventory.as_ref().ok()),
+                    fingerprint: current,
+                    history: history.as_ref(),
+                };
+                let report = Report::new(&contents, &options.parts, options.sanitized);
+                let text = report.write(options.format);
+                let result = text.and_then(|t| fs::write(&path, t).map_err(|e| e.to_string()));
+                self.exports.finish(&path, result);
+            }
+            Ready::SaveFingerprint(path) => {
+                let result = current
+                    .ok_or_else(|| "a assinatura ainda não foi calculada".to_owned())
+                    .and_then(|f| fingerprints::write(&path, f).map_err(|e| e.to_string()));
+                self.exports.finish(&path, result);
+            }
+            Ready::OpenFingerprint(path) => {
+                if let Err(error) = self.fingerprints.import(&path) {
+                    self.exports.finish(&path, Err(error));
+                }
+            }
+        }
+    }
+
+    /// Leitura atual de uma condição. Dados antigos não contam.
+    fn reading(&self, rule: &Condition) -> Option<Reading> {
         let metric = sensors::named(&rule.metric)?;
         let device = DeviceId(rule.device.clone().into());
         let sample = self.store.latest(&device, metric)?;
@@ -179,7 +453,12 @@ impl AppState {
         if settings == self.settings {
             return;
         }
-        self.settings = settings;
+        let archive_days = std::mem::replace(&mut self.settings, settings).archive_days;
+        match (archive_days, self.settings.archive_days, &self.archive) {
+            (before, now, _) if before == now => {}
+            (_, days @ 1.., Some(archive)) => archive.keep(TimeDelta::days(days.into())),
+            _ => self.open_archive(),
+        }
         self.store.set_retention(retention(&self.settings));
         for info in &self.collectors {
             if let Some(interval) = self.interval(*info) {
@@ -249,6 +528,23 @@ impl AppState {
         fs::write(&path, serde_json::to_string_pretty(&self.compat_report())?)?;
         Ok(path)
     }
+}
+
+fn save_alert(archive: &Archive, occurrence: &Occurrence) {
+    match serde_json::to_string(occurrence) {
+        Ok(json) => archive.save_alert(AlertRecord {
+            started: occurrence.started,
+            rule: occurrence.rule.id,
+            json,
+        }),
+        Err(error) => tracing::warn!(%error, "alerta não gravado"),
+    }
+}
+
+/// Comando gravado para abrir este programa com o Windows.
+fn startup_command() -> Option<String> {
+    let program = std::env::current_exe().ok()?;
+    Some(format!("\"{}\" {MINIMIZED_FLAG}", program.display()))
 }
 
 fn retention(settings: &Settings) -> TimeDelta {

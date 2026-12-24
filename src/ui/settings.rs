@@ -1,14 +1,22 @@
 //! Preferências. Cada mudança é aplicada e gravada na hora.
 
+use chrono::{DateTime, Local};
 use eframe::egui::{Align, Layout, RichText, Ui, vec2};
 
 use super::{
     theme::palette,
-    widgets::{GAP, choices, panel},
+    widgets::{GAP, choices, dialog, dialog_buttons, panel},
 };
-use crate::app::{
-    settings::{HISTORY_CHOICES, INTERVAL_CHOICES, SCALE_CHOICES, ThemeChoice},
-    state::AppState,
+use crate::{
+    app::{
+        format,
+        settings::{
+            ARCHIVE_CHOICES, HISTORY_CHOICES, INTERVAL_CHOICES, SCALE_CHOICES, Settings,
+            ThemeChoice,
+        },
+        state::AppState,
+    },
+    platform::Autostart,
 };
 
 pub fn show(ui: &mut Ui, state: &mut AppState) {
@@ -32,7 +40,18 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
             let options = HISTORY_CHOICES.map(|m| (m, format!("{m} min")));
             choices(ui, "historico", &mut settings.history_minutes, options);
         });
-        for (info, _) in state.collectors() {
+        row(ui, "Histórico em disco", |ui| {
+            let label = |days| match days {
+                0 => "Desligado".into(),
+                365 => "1 ano".into(),
+                days => format!("{days} dias"),
+            };
+            let options = ARCHIVE_CHOICES.map(|days| (days, label(days)));
+            choices(ui, "disco", &mut settings.archive_days, options);
+            archive(ui, state);
+        });
+        let collectors: Vec<_> = state.collectors().map(|(info, _)| info).collect();
+        for info in collectors {
             let Some(before) = state.interval(info).map(|i| i.as_secs()) else {
                 continue;
             };
@@ -50,9 +69,77 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
             });
         }
     });
+    if state.autostart != Autostart::Unsupported {
+        panel(ui, "Windows", |ui| windows(ui, state, &mut settings));
+    }
     let version = concat!("Hardware Monitor ", env!("CARGO_PKG_VERSION"));
     ui.label(RichText::new(version).small().color(palette(ui).muted));
     state.update_settings(settings);
+}
+
+fn archive(ui: &mut Ui, state: &mut AppState) {
+    if let Some(error) = &state.archive_error {
+        ui.label(RichText::new(error).color(palette(ui).muted));
+        return;
+    }
+    if state.archive.is_none() {
+        return;
+    }
+    let size = format::bytes(state.archive_size.bytes as f64);
+    let oldest = state.archive_size.oldest;
+    let oldest = oldest.and_then(|at| DateTime::from_timestamp(at, 0));
+    let since = oldest.map_or(String::new(), |at| {
+        format!(", desde {}", at.with_timezone(&Local).format("%d/%m/%Y"))
+    });
+    ui.label(RichText::new(format!("{size}{since}")).color(palette(ui).muted));
+    let button = ui.button("Apagar histórico");
+    let button = button.on_hover_text("Apaga os gráficos e as ocorrências guardados");
+    let asking = button.id.with("confirmar");
+    let mut is_asking = ui.data(|data| data.get_temp(asking)).unwrap_or(false);
+    if button.clicked() {
+        is_asking = true;
+    }
+    if is_asking {
+        let closed = dialog(ui, "Apagar o histórico guardado?", 420.0, |ui| {
+            ui.label("Os gráficos de períodos anteriores e as ocorrências de alertas não poderão ser recuperados. As regras de alerta continuam.");
+            dialog_buttons(ui, |ui| {
+                if ui.button("Apagar").clicked() {
+                    state.clear_archive();
+                    is_asking = false;
+                }
+                if ui.button("Cancelar").clicked() {
+                    is_asking = false;
+                }
+            });
+        });
+        is_asking &= !closed;
+    }
+    ui.data_mut(|data| data.insert_temp(asking, is_asking));
+}
+
+fn windows(ui: &mut Ui, state: &mut AppState, settings: &mut Settings) {
+    let answers = || [(false, "Não".to_owned()), (true, "Sim".to_owned())];
+    row(ui, "Abrir com o Windows", |ui| {
+        let before = matches!(state.autostart, Autostart::On { .. });
+        let mut on = before;
+        choices(ui, "inicio", &mut on, answers());
+        if on != before {
+            state.set_autostart(on);
+        }
+        let note = if state.autostart == Autostart::BlockedByUser {
+            "Desligado no Gerenciador de Tarefas, em Aplicativos de inicialização."
+        } else {
+            "Começa só com o ícone na bandeja."
+        };
+        ui.label(RichText::new(note).color(palette(ui).muted));
+    });
+    row(ui, "Ao fechar a janela", |ui| {
+        let options = [
+            (false, "Encerrar".to_owned()),
+            (true, "Continuar na bandeja".to_owned()),
+        ];
+        choices(ui, "fechar", &mut settings.keep_in_tray, options);
+    });
 }
 
 fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {

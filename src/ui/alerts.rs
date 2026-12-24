@@ -1,6 +1,6 @@
 //! Regras de alerta, criação de novas regras e ocorrências.
 
-use chrono::Local;
+use chrono::{DateTime, Local, TimeDelta, Utc};
 use eframe::egui::{ComboBox, DragValue, Id, RichText, Ui};
 
 use super::{
@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     app::{
-        alerts::{Direction, Occurrence, Rule, Severity, margin},
+        alerts::{Condition, Direction, Occurrence, Rule, Severity, margin},
         format,
         sensors::{self, Sensor},
         state::AppState,
@@ -37,6 +37,15 @@ struct Draft {
     limit: f64,
     severity: Severity,
     hold: u32,
+    also: Option<Extra>,
+}
+
+/// Segunda condição em preenchimento.
+#[derive(Debug, Clone)]
+struct Extra {
+    sensor: Sensor,
+    direction: Direction,
+    limit: f64,
 }
 
 pub fn show(ui: &mut Ui, state: &mut AppState) {
@@ -48,18 +57,19 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
         create(ui, state, &available, &mut rules);
     });
     panel(ui, "Regras", |ui| list(ui, state, &available, &mut rules));
-    panel(ui, "Ocorrências nesta sessão", |ui| {
+    panel(ui, "Avisos do Windows", |ui| toasts(ui, state));
+    panel(ui, "Ocorrências", |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         if state.alerts.log().len() == 0 {
-            hint(ui, "Nenhum alerta disparou desde que o aplicativo abriu.");
+            hint(ui, "Nenhum alerta disparou.");
         }
         for occurrence in state.alerts.log().take(50) {
             occurrence_row(ui, occurrence);
         }
-        if state.alerts.log().any(|o| o.ended.is_some()) {
+        if state.alerts.log().any(|o| !o.is_active()) {
             ui.add_space(8.0);
             if ui.button("Limpar encerradas").clicked() {
-                state.alerts.clear_ended();
+                state.clear_alerts();
             }
         }
     });
@@ -115,6 +125,7 @@ fn create(ui: &mut Ui, state: &AppState, available: &[Sensor], rules: &mut Vec<R
                 .suffix(suffix),
         );
     });
+    second_condition(ui, state, available, &mut draft);
     ui.horizontal_wrapped(|ui| {
         let severities = Severity::ALL.map(|s| (s, s.label().to_owned()));
         choices(ui, "nivel", &mut draft.severity, severities);
@@ -160,6 +171,94 @@ fn create(ui: &mut Ui, state: &AppState, available: &[Sensor], rules: &mut Vec<R
     }
 }
 
+fn toasts(ui: &mut Ui, state: &mut AppState) {
+    let mut settings = state.settings.clone();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let label = if settings.notifications {
+            "Ligados"
+        } else {
+            "Desligados"
+        };
+        if toggle(ui, label, settings.notifications).clicked() {
+            settings.notifications = !settings.notifications;
+        }
+        if !settings.notifications {
+            return;
+        }
+        if let Some(until) = state.silenced_until.filter(|_| state.is_silenced()) {
+            if ui.button("Voltar a avisar").clicked() {
+                state.silenced_until = None;
+            }
+            let until = until.with_timezone(&Local).format("%H:%M");
+            hint(
+                ui,
+                &format!("Em silêncio até {until}. Os alertas continuam sendo registrados."),
+            );
+        } else {
+            if ui.button("Silenciar por 1 hora").clicked() {
+                state.silenced_until = Some(Utc::now() + TimeDelta::hours(1));
+            }
+            hint(
+                ui,
+                "Aparecem quando um alerta começa, mesmo com a janela fechada na bandeja.",
+            );
+        }
+    });
+    state.update_settings(settings);
+}
+
+fn second_condition(ui: &mut Ui, state: &AppState, available: &[Sensor], draft: &mut Draft) {
+    ui.horizontal_wrapped(|ui| {
+        let Some(extra) = &mut draft.also else {
+            let first = draft.sensor.as_ref().and(available.first());
+            ui.add_enabled_ui(first.is_some(), |ui| {
+                if ui.button("Adicionar segunda condição").clicked() {
+                    draft.also = first.map(|sensor| extra(state, sensor));
+                }
+            });
+            return;
+        };
+        hint(ui, "E também");
+        ComboBox::from_id_salt("segunda-leitura")
+            .width(330.0)
+            .height(320.0)
+            .selected_text(extra.sensor.title(&state.store))
+            .show_ui(ui, |ui| {
+                for sensor in available {
+                    let title = sensor.title(&state.store);
+                    if ui
+                        .selectable_label(extra.sensor == *sensor, title)
+                        .clicked()
+                    {
+                        *extra = self::extra(state, sensor);
+                    }
+                }
+            });
+        let directions = [Direction::Above, Direction::Below];
+        let directions = directions.map(|d| (d, d.label().to_owned()));
+        choices(ui, "segunda-direcao", &mut extra.direction, directions);
+        let suffix = unit(state, &extra.sensor).map_or(String::new(), suffix);
+        ui.add(
+            DragValue::new(&mut extra.limit)
+                .max_decimals(1)
+                .suffix(suffix),
+        );
+        if ui.button("Tirar").clicked() {
+            draft.also = None;
+        }
+    });
+}
+
+fn extra(state: &AppState, sensor: &Sensor) -> Extra {
+    let draft = suggested(state, sensor);
+    Extra {
+        sensor: sensor.clone(),
+        direction: draft.direction,
+        limit: draft.limit,
+    }
+}
+
 fn follows(rule: &Rule, sensor: &Sensor) -> bool {
     rule.device == sensor.device.0 && rule.metric == sensor.metric.0
 }
@@ -174,6 +273,13 @@ fn rule(id: u32, sensor: &Sensor, draft: &Draft) -> Rule {
         severity: draft.severity,
         hold_seconds: draft.hold,
         enabled: true,
+        also: draft.also.as_ref().map(|extra| Condition {
+            device: extra.sensor.device.0.to_string(),
+            metric: extra.sensor.metric.0.to_owned(),
+            direction: extra.direction,
+            limit: extra.limit,
+        }),
+        notify: true,
     }
 }
 
@@ -188,6 +294,7 @@ fn suggested(state: &AppState, sensor: &Sensor) -> Draft {
         limit: official.or(observed).unwrap_or_default(),
         severity: Severity::High,
         hold: HOLD_CHOICES[1],
+        also: None,
     }
 }
 
@@ -242,10 +349,18 @@ fn list(ui: &mut Ui, state: &AppState, available: &[Sensor], rules: &mut Vec<Rul
             if toggle(ui, action, rule.enabled).clicked() {
                 rule.enabled = !rule.enabled;
             }
+            if toggle(ui, "Avisar", rule.notify)
+                .on_hover_text("Mostra também um aviso do Windows")
+                .clicked()
+            {
+                rule.notify = !rule.notify;
+            }
+            let also = rule.also.as_ref().map(|c| second_text(state, available, c));
             let detail = format!(
-                "{} {} por {} s, {}. Termina ao recuar {}",
+                "{} {}{} por {} s, {}. Termina ao recuar {}",
                 rule.direction.label(),
                 format::number(rule.limit, unit),
+                also.unwrap_or_default(),
                 rule.hold_seconds,
                 rule.severity.label().to_lowercase(),
                 format::number(margin(rule.limit, unit), unit),
@@ -256,11 +371,31 @@ fn list(ui: &mut Ui, state: &AppState, available: &[Sensor], rules: &mut Vec<Rul
     rules.retain(|rule| Some(rule.id) != removed);
 }
 
+fn second_text(state: &AppState, available: &[Sensor], condition: &Condition) -> String {
+    let same = |s: &&Sensor| s.device.0 == condition.device && s.metric.0 == condition.metric;
+    let sensor = available.iter().find(same);
+    let title = sensor.map_or_else(|| condition.metric.clone(), |s| s.title(&state.store));
+    let unit = sensor.and_then(|s| unit(state, s)).unwrap_or(Unit::None);
+    let direction = condition.direction.label().to_lowercase();
+    let limit = format::number(condition.limit, unit);
+    format!(", com {title} {direction} {limit},")
+}
+
 fn occurrence_row(ui: &mut Ui, occurrence: &Occurrence) {
-    let time = |at: chrono::DateTime<chrono::Utc>| at.with_timezone(&Local).format("%H:%M:%S");
+    let time = |at: DateTime<Utc>| {
+        let at = at.with_timezone(&Local);
+        let today = at.date_naive() == Local::now().date_naive();
+        at.format(if today {
+            "%H:%M:%S"
+        } else {
+            "%d/%m/%Y %H:%M:%S"
+        })
+    };
+    let started = time(occurrence.started);
     let period = match occurrence.ended {
-        Some(ended) => format!("{} a {}", time(occurrence.started), time(ended)),
-        None => format!("desde {}", time(occurrence.started)),
+        Some(ended) => format!("{started} a {}", time(ended)),
+        None if occurrence.interrupted => format!("{started}, até o aplicativo fechar"),
+        None => format!("Desde {started}"),
     };
     let detail = format!(
         "{period}. {} {}, chegou a {}",
@@ -268,10 +403,10 @@ fn occurrence_row(ui: &mut Ui, occurrence: &Occurrence) {
         format::number(occurrence.rule.limit, occurrence.unit),
         format::number(occurrence.worst, occurrence.unit),
     );
-    let level = if occurrence.ended.is_some() {
-        Level::Neutral
-    } else {
+    let level = if occurrence.is_active() {
         occurrence.rule.severity.into()
+    } else {
+        Level::Neutral
     };
     let label = occurrence.rule.severity.label();
     status_row(ui, level, &occurrence.title, label, &detail);

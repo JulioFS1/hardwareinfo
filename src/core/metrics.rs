@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::error::CollectorError;
 
@@ -285,9 +285,10 @@ impl DeviceId {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Unit {
+    #[default]
     None,
     Count,
     Percent,
@@ -305,6 +306,20 @@ pub enum Unit {
     WattHour,
     Hours,
     Bits,
+}
+
+impl Unit {
+    /// Nome estável, usado nos arquivos gravados.
+    pub fn name(self) -> String {
+        let name = serde_json::to_value(self).ok();
+        let name = name.as_ref().and_then(|name| name.as_str());
+        name.unwrap_or("none").to_owned()
+    }
+
+    /// Unidade com esse nome. Um nome desconhecido não tem unidade.
+    pub fn named(name: &str) -> Self {
+        serde_json::from_value(name.into()).unwrap_or_default()
+    }
 }
 
 /// De onde o valor veio.

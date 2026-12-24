@@ -10,14 +10,15 @@ mod devices;
 mod diagnostics;
 mod disk_map;
 mod file_list;
+mod fingerprint;
 mod gpu;
 mod icons;
 mod memory;
 mod monitoring;
 mod motherboard;
 mod network;
-mod planned;
 mod power;
+mod reports;
 mod sensors;
 mod settings;
 mod shell;
@@ -27,22 +28,33 @@ mod theme;
 mod treemap;
 mod widgets;
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
-use eframe::egui;
+use eframe::egui::{self, ViewportCommand};
 
-use crate::app::{navigation::Page, settings::Settings, state::AppState};
+use crate::{
+    app::{navigation::Page, settings::Settings, state::AppState},
+    platform::{Tray, TrayEvent},
+};
 
 /// Atualiza a idade das leituras mesmo sem eventos novos.
 const IDLE_REPAINT: Duration = Duration::from_secs(1);
+/// Tempo para o Windows aceitar o ícone antes de a janela escondida voltar.
+const TRAY_PATIENCE: Duration = Duration::from_secs(60);
 
-pub fn run() -> eframe::Result {
+/// Abre a janela. Com `minimized`, só o ícone na bandeja aparece.
+pub fn run(minimized: bool) -> eframe::Result {
     let viewport = egui::ViewportBuilder::default()
         .with_title("Hardware Monitor")
         .with_app_id("hardware-monitor")
         .with_icon(icons::window_icon())
         .with_inner_size([1280.0, 720.0])
-        .with_min_inner_size([960.0, 600.0]);
+        .with_min_inner_size([960.0, 600.0])
+        // Ela é escondida logo depois do primeiro quadro, sem tomar o foco.
+        .with_active(!minimized);
     let options = eframe::NativeOptions {
         viewport,
         ..Default::default()
@@ -50,7 +62,7 @@ pub fn run() -> eframe::Result {
     eframe::run_native(
         "Hardware Monitor",
         options,
-        Box::new(|cc| Ok(Box::new(HardwareMonitor::new(&cc.egui_ctx)))),
+        Box::new(|cc| Ok(Box::new(HardwareMonitor::new(&cc.egui_ctx, minimized)))),
     )
 }
 
@@ -58,15 +70,95 @@ struct HardwareMonitor {
     state: AppState,
     /// Preferências já aplicadas ao egui.
     applied: Option<Settings>,
+    /// `None` se o sistema não oferece uma.
+    tray: Option<Tray>,
+    /// O que a bandeja mostra agora.
+    tip: String,
+    paused: bool,
+    /// Falta esconder a janela, que sempre abre visível.
+    hide: bool,
+    /// Quando a janela foi escondida, enquanto o ícone não aparece.
+    unreachable_since: Option<Instant>,
+    /// O usuário pediu para encerrar, e não só fechar a janela.
+    quitting: bool,
 }
 
 impl HardwareMonitor {
-    fn new(ctx: &egui::Context) -> Self {
+    fn new(ctx: &egui::Context, minimized: bool) -> Self {
         theme::install(ctx);
         let repaint = ctx.clone();
+        let mut state = AppState::new(Arc::new(move || repaint.request_repaint()));
+        state.open_files();
+        let repaint = ctx.clone();
+        let tray = Tray::start(move || repaint.request_repaint());
+        let tray = tray.inspect_err(|error| tracing::info!(%error, "sem ícone na bandeja"));
+        let tray = tray.ok();
         Self {
-            state: AppState::new(Arc::new(move || repaint.request_repaint())),
+            state,
             applied: None,
+            hide: minimized && tray.is_some(),
+            tray,
+            tip: String::new(),
+            unreachable_since: None,
+            paused: false,
+            quitting: false,
+        }
+    }
+
+    /// Bandeja, avisos e fechamento. Roda mesmo com a janela escondida.
+    fn background(&mut self, ctx: &egui::Context) {
+        let Some(tray) = &self.tray else {
+            return;
+        };
+        if std::mem::take(&mut self.hide) {
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+            self.unreachable_since = Some(Instant::now());
+        }
+        // Sem o ícone, uma janela escondida não teria como voltar.
+        if tray.is_visible() {
+            self.unreachable_since = None;
+        } else if self
+            .unreachable_since
+            .is_some_and(|at| at.elapsed() > TRAY_PATIENCE)
+        {
+            self.unreachable_since = None;
+            ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+        }
+        for event in tray.try_events() {
+            match event {
+                TrayEvent::Open => {
+                    for command in [
+                        ViewportCommand::Visible(true),
+                        ViewportCommand::Minimized(false),
+                        ViewportCommand::Focus,
+                    ] {
+                        ctx.send_viewport_cmd(command);
+                    }
+                }
+                TrayEvent::TogglePause => self.state.set_paused(!self.state.paused()),
+                TrayEvent::Quit => {
+                    self.quitting = true;
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
+            }
+        }
+        for toast in self.state.take_toasts() {
+            tray.notify(toast.title, toast.text, toast.urgent);
+        }
+        if self.paused != self.state.paused() {
+            self.paused = self.state.paused();
+            tray.set_paused(self.paused);
+        }
+        let tip = self.state.tray_tip();
+        if tip != self.tip {
+            tray.set_tip(tip.clone());
+            self.tip = tip;
+        }
+        let closing = ctx.input(|input| input.viewport().close_requested());
+        if closing && tray.is_visible() && self.state.settings.keep_in_tray && !self.quitting {
+            tracing::info!("janela fechada, o monitoramento continua na bandeja");
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
         }
     }
 }
@@ -74,6 +166,7 @@ impl HardwareMonitor {
 impl eframe::App for HardwareMonitor {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.state.poll();
+        self.background(ctx);
         if self.applied.as_ref() != Some(&self.state.settings) {
             theme::apply(ctx, &self.state.settings);
             self.applied = Some(self.state.settings.clone());
@@ -100,7 +193,8 @@ impl eframe::App for HardwareMonitor {
             Page::Monitoring => monitoring::show(ui, state),
             Page::Diagnostics => diagnostics::show(ui, state),
             Page::Settings => settings::show(ui, state),
-            page => planned::show(ui, state, page),
+            Page::Fingerprint => fingerprint::show(ui, state),
+            Page::Reports => reports::show(ui, state),
         });
         closing::show(ui, state);
         devices::confirmation(ui, state);

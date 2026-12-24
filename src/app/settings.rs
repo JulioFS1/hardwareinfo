@@ -13,6 +13,7 @@ use super::{alerts::Rule, ranking::AppsView, watch::Watch};
 
 pub const INTERVAL_CHOICES: [u64; 6] = [1, 2, 5, 10, 30, 60];
 pub const HISTORY_CHOICES: [u32; 4] = [5, 15, 30, 60];
+pub const ARCHIVE_CHOICES: [u32; 5] = [0, 7, 30, 90, 365];
 pub const SCALE_CHOICES: [f32; 5] = [0.9, 1.0, 1.1, 1.25, 1.5];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -38,6 +39,12 @@ pub struct Settings {
     /// Lista de aplicativos do Dashboard.
     pub apps: AppsView,
     pub alerts: Vec<Rule>,
+    /// Dias de histórico em disco. Zero desliga a gravação.
+    pub archive_days: u32,
+    /// Fechar a janela mantém o monitoramento, com o ícone na bandeja.
+    pub keep_in_tray: bool,
+    /// Avisos do Windows quando um alerta começa.
+    pub notifications: bool,
 }
 
 impl Default for Settings {
@@ -51,6 +58,9 @@ impl Default for Settings {
             watched: Watch::defaults(),
             apps: AppsView::default(),
             alerts: Vec::new(),
+            archive_days: 30,
+            keep_in_tray: false,
+            notifications: true,
         }
     }
 }
@@ -64,6 +74,7 @@ impl Settings {
         self.scale = self.scale.clamp(0.9, 1.5);
         self.apps.rows = self.apps.rows.clamp(1, 20);
         self.history_minutes = self.history_minutes.clamp(1, 60);
+        self.archive_days = self.archive_days.min(3_650);
         for seconds in self.intervals.values_mut() {
             *seconds = (*seconds).clamp(1, 3_600);
         }

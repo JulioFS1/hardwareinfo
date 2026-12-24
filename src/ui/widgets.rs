@@ -456,7 +456,8 @@ pub fn trend_panel(
             });
         });
         if let Some((points, unit)) = state.store.points(device, metric).zip(unit) {
-            charts::history(ui, points, state.store.retention(), height, unit);
+            let window = charts::Window::until_last(state.store.retention());
+            charts::history(ui, points, window, height, unit);
         }
     });
 }

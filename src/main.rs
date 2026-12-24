@@ -10,9 +10,12 @@ use std::{
 };
 
 use hardware_monitor::{
-    app::{logging, state::AppState},
+    app::{
+        logging,
+        state::{AppState, MINIMIZED_FLAG},
+    },
     monitoring::device_control,
-    ui,
+    platform, ui,
 };
 
 fn main() -> ExitCode {
@@ -33,7 +36,14 @@ fn main() -> ExitCode {
             };
             return ExitCode::from(device_control::run_command(&text(), &text()));
         }
-        _ => ui::run().map_err(|error| error.to_string()),
+        flag => {
+            let Some(_instance) = platform::single_instance() else {
+                tracing::info!("outra cópia já está aberta");
+                return ExitCode::SUCCESS;
+            };
+            let minimized = flag.is_some_and(|flag| flag == MINIMIZED_FLAG);
+            ui::run(minimized).map_err(|error| error.to_string())
+        }
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

@@ -23,7 +23,7 @@ ui -> app -> monitoring -> collectors -> platform -> core
 
 ## Análise de espaço em disco
 
-Não é um coletor, porque só roda quando o usuário pede. `monitoring::disk_scan` percorre as pastas com quatro threads e devolve uma árvore (`core::disk_usage::Tree`). `app::disk_usage` guarda o alvo, o andamento e a pasta aberta; `ui::treemap` calcula e desenha o mapa. Descartar a análise a interrompe. No fim, `platform::program_history` lê as instalações e execuções registradas e `core::program_history::Programs` as liga aos itens da árvore. `app::file_list` filtra e ordena a lista por data, refeita só quando algo muda.
+Não é um coletor, porque só roda quando o usuário pede. `monitoring::disk_scan` percorre as pastas com quatro threads e devolve uma árvore (`core::disk_usage::Tree`). `app::disk_usage` guarda o alvo, o andamento e a pasta aberta; `ui::treemap` calcula e desenha o mapa. Descartar a análise a interrompe. "Atualizar" mede só a pasta aberta e troca aquele ramo da árvore. No fim, `platform::program_history` lê as instalações e execuções registradas e `core::program_history::Programs` as liga aos itens da árvore. `app::file_list` filtra e ordena a lista por data, refeita só quando algo muda.
 
 ## Dispositivos
 
@@ -37,6 +37,16 @@ Também não é um coletor: a lista tem hierarquia e muda por aviso do sistema, 
 ## Fechar aplicativos
 
 `app::closing` lista os processos de um aplicativo e fecha os que o usuário marcou, em `platform::windows::closing`. Um processo é reconhecido pelo número e pelo instante de criação, porque o Windows reaproveita números.
+
+## Assinatura, relatórios e histórico
+
+- `core::fingerprint` calcula e compara assinaturas, sem tocar em arquivos. `app::fingerprints` a monta a partir das leituras e guarda uma cópia em `assinaturas/` quando algo muda.
+- `app::report` transforma as leituras em HTML, CSV ou JSON; `app::exports` cuida da escolha do arquivo e da gravação, fora da thread da interface.
+- `monitoring::archive` é o único que abre `historico.db`. Recebe leituras por um canal, resume por minuto e responde a consultas já agrupadas para o tamanho do gráfico. `app::past` guarda o período escolhido.
+
+## Bandeja e início com o Windows
+
+`platform::windows::tray` mantém o ícone em uma thread com janela invisível e devolve eventos (abrir, pausar, sair). `ui::HardwareMonitor::background` os trata em `App::logic`, que roda também com a janela escondida. `platform::windows::startup` cuida da chave `Run` e da cópia única. O início automático usa `--minimizado`.
 
 ## Garantias
 
