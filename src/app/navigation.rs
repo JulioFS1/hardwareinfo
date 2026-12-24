@@ -95,7 +95,7 @@ impl Page {
             Self::Gpu => "Sensores e identificação de cada placa",
             Self::Motherboard => "Placa-mãe e BIOS/UEFI",
             Self::Storage => "Atividade, volumes e estado de saúde",
-            Self::Sensors => "Temperaturas, tensões e ventoinhas",
+            Self::Sensors => "Temperaturas, ventoinhas, consumo e alertas",
             Self::Devices => "Inventário e gerenciamento de dispositivos",
             Self::Network => "Adaptadores e tráfego local",
             Self::Power => "Alimentação, consumo e bateria",
@@ -117,21 +117,6 @@ impl Page {
             })
         };
         match self {
-            Self::Sensors => plan(
-                4,
-                &[
-                    "Temperaturas, tensões e ventoinhas detectadas",
-                    "Mínimo, máximo, média e histórico por sensor",
-                    "Alertas com limites próprios",
-                ],
-                &[
-                    ProbeId::BoardSensors,
-                    ProbeId::ThermalZones,
-                    ProbeId::StorageTemperature,
-                    ProbeId::Nvml,
-                    ProbeId::Hwmon,
-                ],
-            ),
             Self::Devices => plan(
                 5,
                 &[
@@ -164,6 +149,7 @@ impl Page {
             | Self::Gpu
             | Self::Motherboard
             | Self::Storage
+            | Self::Sensors
             | Self::Network
             | Self::Power
             | Self::Monitoring

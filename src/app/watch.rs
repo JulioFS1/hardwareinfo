@@ -15,6 +15,8 @@ const CATALOG: &[(Metric, &str)] = &[
     (metric::CPU_CLOCK_HIGHEST, "Clock mais alto"),
     (metric::CPU_TEMPERATURE, "Temperatura"),
     (metric::CPU_POWER, "Consumo"),
+    (metric::CPU_CORES_POWER, "Consumo dos núcleos"),
+    (metric::CPU_PERFORMANCE_LIMIT, "Desempenho permitido"),
     (metric::MEM_USAGE, "Uso"),
     (metric::MEM_USED, "Em utilização"),
     (metric::MEM_COMMITTED, "Confirmada"),
@@ -117,6 +119,12 @@ pub fn device_name(store: &MetricStore, device: &DeviceId) -> String {
     if *device == DeviceId::MEMORY {
         return "Memória".into();
     }
+    if *device == DeviceId::BOARD {
+        return "Placa-mãe".into();
+    }
+    if let Some(name) = text(device, metric::ZONE_NAME) {
+        return format!("Zona térmica {name}");
+    }
     if let Some((gpu, fan)) = device.0.split_once("/fan") {
         let gpu = device_name(store, &DeviceId::numbered(gpu, ""));
         let number = fan
@@ -124,13 +132,18 @@ pub fn device_name(store: &MetricStore, device: &DeviceId) -> String {
             .map_or(fan.to_owned(), |n| (n + 1).to_string());
         return format!("Ventoinha {number}, {gpu}");
     }
-    [metric::GPU_NAME, metric::DRIVE_MODEL, metric::NET_NAME]
-        .into_iter()
-        .find_map(|name| text(device, name))
-        .unwrap_or_else(|| match device.0.strip_prefix("battery") {
-            Some(_) => "Bateria".into(),
-            None => device.0.to_string(),
-        })
+    [
+        metric::GPU_NAME,
+        metric::DRIVE_MODEL,
+        metric::VOLUME_NAME,
+        metric::NET_NAME,
+    ]
+    .into_iter()
+    .find_map(|name| text(device, name))
+    .unwrap_or_else(|| match device.0.strip_prefix("battery") {
+        Some(_) => "Bateria".into(),
+        None => device.0.to_string(),
+    })
 }
 
 #[cfg(test)]

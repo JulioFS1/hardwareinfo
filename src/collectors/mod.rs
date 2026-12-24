@@ -15,6 +15,7 @@ mod power;
 mod processes;
 mod storage;
 mod system;
+mod thermal;
 
 use std::time::Duration;
 
@@ -95,6 +96,7 @@ pub fn all() -> Vec<Box<dyn Collector>> {
         Box::new(drive_activity::DriveActivityCollector::default()),
         Box::new(network::NetworkCollector::default()),
         Box::new(power::PowerCollector),
+        Box::new(thermal::ThermalCollector::default()),
         Box::new(processes::ProcessCollector::default()),
         Box::new(app_usage::AppUsageCollector::default()),
     ]
@@ -111,4 +113,9 @@ fn smbios_error() -> CollectorError {
 
 fn not_started() -> CollectorError {
     CollectorError::Temporary("coletor ainda não inicializado".into())
+}
+
+fn needs_driver() -> CollectorError {
+    let detail = "o Windows só dá acesso a este sensor por driver de kernel";
+    CollectorError::Unsupported(detail.into())
 }

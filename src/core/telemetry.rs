@@ -9,6 +9,17 @@ pub struct CpuReadings {
     /// Clock de cada processador lógico, em MHz.
     pub clocks: Field<Vec<f64>>,
     pub package_watts: Field<f64>,
+    pub cores_watts: Field<f64>,
+    pub dram_watts: Field<f64>,
+    /// Desempenho máximo permitido agora, em percentual.
+    pub performance_limit: Field<f64>,
+}
+
+/// Zona térmica declarada pelo firmware.
+#[derive(Debug, Clone)]
+pub struct ThermalZone {
+    pub name: String,
+    pub celsius: Field<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -23,6 +34,10 @@ pub struct GpuReadings {
     pub core_mhz: Field<f64>,
     pub memory_mhz: Field<f64>,
     pub celsius: Field<f64>,
+    pub memory_celsius: Field<f64>,
+    /// Temperaturas em que a placa reduz o clock e em que desliga.
+    pub slowdown_celsius: Field<f64>,
+    pub shutdown_celsius: Field<f64>,
     pub watts: Field<f64>,
     pub limit_watts: Field<f64>,
     /// Consumo em relação ao limite, em percentual.

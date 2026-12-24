@@ -26,7 +26,7 @@ pub use firmware::{firmware_state, smbios};
 pub use gpu::gpus;
 pub use gpu_sensors::GpuSensors;
 pub use network::network;
-pub use perf::{CpuSensors, DriveSensors};
+pub use perf::{CpuSensors, DriveSensors, ThermalSensors};
 pub use processes::ProcessSensors;
 pub use storage::drives;
 pub use system::memory_commit;
@@ -72,7 +72,7 @@ pub fn probes() -> Vec<Probe> {
             ProbeId::ThermalZones,
             "Zonas térmicas ACPI",
             "Temperatura aproximada do equipamento",
-            wmi_probe::thermal_zones,
+            perf::thermal_zones,
         ),
         probe(
             ProbeId::Pdh,

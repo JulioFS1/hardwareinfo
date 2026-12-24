@@ -6,6 +6,7 @@ use crate::core::{
     hardware::{CpuTopology, DriveInfo, Field, GpuInfo},
     telemetry::{
         CpuReadings, DriveActivity, GpuReadings, NetworkAdapter, PowerState, ProcessReadings,
+        ThermalZone,
     },
 };
 
@@ -71,6 +72,9 @@ impl CpuSensors {
         CpuReadings {
             clocks: missing(),
             package_watts: missing(),
+            cores_watts: missing(),
+            dram_watts: missing(),
+            performance_limit: missing(),
         }
     }
 }
@@ -104,6 +108,17 @@ impl ProcessSensors {
         Self
     }
     pub fn read(&mut self) -> Field<ProcessReadings> {
+        missing()
+    }
+}
+
+pub struct ThermalSensors;
+
+impl ThermalSensors {
+    pub fn open() -> Self {
+        Self
+    }
+    pub fn read(&self) -> Field<Vec<ThermalZone>> {
         missing()
     }
 }

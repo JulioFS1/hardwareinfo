@@ -13,7 +13,7 @@ use crate::core::{
     compat::ProbeResult,
     error::CollectorError,
     hardware::{Field, provided},
-    telemetry::{CpuReadings, DriveActivity},
+    telemetry::{CpuReadings, DriveActivity, ThermalZone},
 };
 
 struct Query(PDH_HQUERY);
@@ -141,6 +141,7 @@ impl Counters {
 pub struct CpuSensors {
     clocks: Field<Counters>,
     energy: Field<Counters>,
+    limits: Field<Counters>,
 }
 
 impl CpuSensors {
@@ -151,8 +152,12 @@ impl CpuSensors {
                 w!(r"\Processor Information(*)\Processor Frequency"),
             ]),
             energy: Counters::open(&[w!(r"\Energy Meter(*)\Power")]),
+            limits: Counters::open(&[w!(r"\Processor Information(_Total)\% Performance Limit")]),
         };
-        for counters in [&sensors.clocks, &sensors.energy].into_iter().flatten() {
+        for counters in [&sensors.clocks, &sensors.energy, &sensors.limits]
+            .into_iter()
+            .flatten()
+        {
             // Uma falha aqui se repete, e é informada, na primeira leitura.
             let _ = counters.collect();
         }
@@ -160,9 +165,19 @@ impl CpuSensors {
     }
 
     pub fn read(&self) -> CpuReadings {
+        let meters = self.meters();
+        let meters = meters.as_ref().map_err(Clone::clone);
+        let watts = |domain| {
+            meters
+                .clone()
+                .and_then(|meters| domain_watts(meters, domain))
+        };
         CpuReadings {
             clocks: self.clocks(),
-            package_watts: self.package_watts(),
+            package_watts: watts("_PKG"),
+            cores_watts: watts("_PP0"),
+            dram_watts: watts("_DRAM"),
+            performance_limit: self.performance_limit(),
         }
     }
 
@@ -183,28 +198,96 @@ impl CpuSensors {
         provided((clocks.iter().any(|mhz| *mhz > 0.0)).then_some(clocks))
     }
 
-    /// Medidor de energia que o próprio Windows expõe em alguns processadores,
-    /// em miliwatts.
-    fn package_watts(&self) -> Field<f64> {
-        let missing = || {
-            let detail = "este Windows não expõe o medidor de energia do processador";
-            CollectorError::Unsupported(detail.into())
-        };
-        let counters = self.energy.as_ref().map_err(|_| missing())?;
-        counters.collect().map_err(|_| missing())?;
-        let meters = counters.values(0)?;
-        let packages: Vec<f64> = meters
-            .iter()
-            .filter(|(name, _)| name.starts_with("RAPL_Package") && name.ends_with("_PKG"))
-            .map(|(_, milliwatts)| milliwatts / 1000.0)
-            .collect();
-        // Um pacote ligado nunca consome zero: o medidor existe, mas não mede.
-        let total: f64 = packages.iter().sum();
-        if total > 0.0 {
-            Ok(total)
+    fn performance_limit(&self) -> Field<f64> {
+        let counters = self.limits.as_ref().map_err(Clone::clone)?;
+        counters.collect()?;
+        let values = counters.values(0)?;
+        // Zero seria um processador parado: o contador existe, mas não mede.
+        provided(values.first().map(|(_, v)| *v).filter(|v| *v > 0.0))
+    }
+
+    /// Medidores de energia que o próprio Windows expõe em alguns
+    /// processadores, em miliwatts.
+    fn meters(&self) -> Field<Vec<(String, f64)>> {
+        let counters = self.energy.as_ref().map_err(|_| no_meter())?;
+        counters.collect().map_err(|_| no_meter())?;
+        counters.values(0)
+    }
+}
+
+fn no_meter() -> CollectorError {
+    let detail = "este Windows não expõe o medidor de energia do processador";
+    CollectorError::Unsupported(detail.into())
+}
+
+/// Consumo de um domínio, somando os processadores do computador.
+fn domain_watts(meters: &[(String, f64)], domain: &str) -> Field<f64> {
+    let packages = meters
+        .iter()
+        .filter(|(name, _)| name.starts_with("RAPL_Package") && name.ends_with(domain));
+    let total: f64 = packages.map(|(_, milliwatts)| milliwatts / 1000.0).sum();
+    // Algo ligado nunca consome zero: o medidor existe, mas não mede.
+    if total > 0.0 {
+        Ok(total)
+    } else {
+        Err(no_meter())
+    }
+}
+
+/// Zonas térmicas do firmware. Ao contrário do WMI, os contadores não exigem
+/// elevação.
+pub struct ThermalSensors(Field<Counters>);
+
+impl ThermalSensors {
+    pub fn open() -> Self {
+        Self(Counters::open(&[
+            w!(r"\Thermal Zone Information(*)\High Precision Temperature"),
+            w!(r"\Thermal Zone Information(*)\Temperature"),
+        ]))
+    }
+
+    pub fn read(&self) -> Field<Vec<ThermalZone>> {
+        let counters = self.0.as_ref().map_err(Clone::clone)?;
+        counters.collect()?;
+        // Décimos de kelvin e, em versões antigas do Windows, kelvin inteiro.
+        let precise = counters.values(0).unwrap_or_default();
+        let (values, scale) = if precise.is_empty() {
+            (counters.values(1)?, 1.0)
         } else {
-            Err(missing())
+            (precise, 10.0)
+        };
+        let zones = values.into_iter().filter(|(name, _)| name != "_Total");
+        Ok(zones
+            .map(|(name, value)| ThermalZone {
+                name: name.trim_start_matches(r"\_TZ.").to_owned(),
+                // Zero kelvin é um campo que o firmware não preencheu.
+                celsius: provided((value > 0.0).then(|| value / scale - 273.15)),
+            })
+            .collect())
+    }
+}
+
+/// São zonas do firmware, que podem ser fixas e não são o pacote da CPU.
+pub fn thermal_zones() -> ProbeResult {
+    match ThermalSensors::open().read() {
+        Ok(zones) if zones.is_empty() => {
+            ProbeResult::unsupported("a placa-mãe não declara zonas térmicas")
         }
+        Ok(zones) => {
+            let describe = |zone: &ThermalZone| match &zone.celsius {
+                Ok(celsius) => format!("{}: {celsius:.0} °C", zone.name),
+                Err(error) => format!("{}: {error}", zone.name),
+            };
+            let zones: Vec<String> = zones.iter().map(describe).collect();
+            ProbeResult::partial(format!(
+                "{}; não equivale à temperatura da CPU",
+                zones.join(", ")
+            ))
+        }
+        Err(CollectorError::Unsupported(_)) => {
+            ProbeResult::unsupported("o equipamento não oferece esta consulta")
+        }
+        Err(error) => ProbeResult::error(error.to_string()),
     }
 }
 

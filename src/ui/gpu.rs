@@ -14,6 +14,9 @@ const SENSORS: &[(&str, Metric)] = &[
     ("Consumo", metric::GPU_POWER),
     ("Limite de consumo", metric::GPU_POWER_LIMIT),
     ("Consumo sobre o limite", metric::GPU_POWER_LOAD),
+    ("Temperatura da memória", metric::GPU_MEMORY_TEMPERATURE),
+    ("Reduz o clock a", metric::GPU_SLOWDOWN),
+    ("Desliga a", metric::GPU_SHUTDOWN),
     ("Clock limitado por", metric::GPU_LIMITED_BY),
     ("Estado de desempenho", metric::GPU_STATE),
 ];

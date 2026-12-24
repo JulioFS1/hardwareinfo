@@ -6,7 +6,7 @@ use super::{Collector, CollectorInfo, SampleResult, WARM_UP, batch::Batch, not_s
 use crate::{
     core::{
         error::CollectorError,
-        hardware::{GpuInfo, pci_vendor, provided},
+        hardware::{Field, GpuInfo, pci_vendor, provided},
         metrics::{DeviceId, MetricSample, Origin, Source, Unit, metric},
         telemetry::{EngineUsage, GpuReadings},
     },
@@ -59,9 +59,18 @@ fn readings(index: usize, gpu: GpuReadings) -> Vec<MetricSample> {
         .number(metric::GPU_CLOCK, Unit::Megahertz, gpu.core_mhz)
         .number(metric::GPU_MEMORY_CLOCK, Unit::Megahertz, gpu.memory_mhz)
         .number(metric::GPU_TEMPERATURE, Unit::Celsius, gpu.celsius)
+        .number(
+            metric::GPU_MEMORY_TEMPERATURE,
+            Unit::Celsius,
+            gpu.memory_celsius,
+        )
+        .number(metric::GPU_HOTSPOT, Unit::Celsius, undocumented())
+        .number(metric::GPU_VOLTAGE, Unit::Volt, undocumented())
         .number(metric::GPU_POWER, Unit::Watt, gpu.watts)
         .bytes(metric::GPU_VRAM_USED, gpu.vram_used)
         .from(Source::GpuDriver, Origin::Detected)
+        .number(metric::GPU_SLOWDOWN, Unit::Celsius, gpu.slowdown_celsius)
+        .number(metric::GPU_SHUTDOWN, Unit::Celsius, gpu.shutdown_celsius)
         .number(metric::GPU_POWER_LIMIT, Unit::Watt, gpu.limit_watts)
         .text(metric::GPU_STATE, gpu.performance_state)
         .text(metric::GPU_LIMITED_BY, gpu.limited_by)
@@ -93,6 +102,13 @@ fn readings(index: usize, gpu: GpuReadings) -> Vec<MetricSample> {
             .number(metric::FAN_RPM, Unit::Rpm, fan.rpm);
     }
     out.finish()
+}
+
+/// Outros programas leem estes sensores por funções que o fabricante não
+/// documenta e que podem mudar a cada driver.
+fn undocumented() -> Field<f64> {
+    let detail = "o driver não oferece este sensor por uma interface pública";
+    Err(CollectorError::Unsupported(detail.into()))
 }
 
 fn samples(index: usize, gpu: GpuInfo) -> Vec<MetricSample> {

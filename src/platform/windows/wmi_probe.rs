@@ -43,36 +43,3 @@ pub fn cimv2() -> ProbeResult {
         Err(error) => failure(&error),
     }
 }
-
-pub fn thermal_zones() -> ProbeResult {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct Zone {
-        /// Décimos de kelvin.
-        current_temperature: u32,
-    }
-    let query = || -> Result<Vec<Zone>, WMIError> {
-        WMIConnection::with_namespace_path("ROOT\\WMI")?
-            .raw_query("SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature")
-    };
-    match query() {
-        Ok(zones) if zones.is_empty() => {
-            ProbeResult::unsupported("a placa-mãe não declara zonas térmicas")
-        }
-        Ok(zones) => {
-            let readings: Vec<String> = zones
-                .iter()
-                .map(|z| {
-                    let celsius = f64::from(z.current_temperature) / 10.0 - 273.15;
-                    format!("{celsius:.0} °C").replace('.', ",")
-                })
-                .collect();
-            // São zonas do firmware, que podem ser fixas e não são o pacote.
-            ProbeResult::partial(format!(
-                "{}; não equivale à temperatura da CPU",
-                readings.join(", ")
-            ))
-        }
-        Err(error) => failure(&error),
-    }
-}

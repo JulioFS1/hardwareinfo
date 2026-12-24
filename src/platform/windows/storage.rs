@@ -19,8 +19,9 @@ use windows::{
             ProtocolTypeNvme, STORAGE_DEVICE_DESCRIPTOR, STORAGE_DEVICE_NUMBER,
             STORAGE_PREDICT_FAILURE, STORAGE_PROPERTY_ID, STORAGE_PROPERTY_QUERY,
             STORAGE_PROTOCOL_DATA_DESCRIPTOR, STORAGE_PROTOCOL_SPECIFIC_DATA,
-            StorageDeviceProperty, StorageDeviceProtocolSpecificProperty,
-            StorageDeviceSeekPenaltyProperty,
+            STORAGE_TEMPERATURE_DATA_DESCRIPTOR, StorageDeviceProperty,
+            StorageDeviceProtocolSpecificProperty, StorageDeviceSeekPenaltyProperty,
+            StorageDeviceTemperatureProperty,
         },
     },
     core::HSTRING,
@@ -144,6 +145,7 @@ pub fn drives() -> Field<Vec<DriveInfo>> {
                 rotational: rotational(drive),
                 bytes: capacity(drive),
                 health: health(drive, bus),
+                temperature_limits: temperature_limits(drive),
                 volumes,
             }
         })
@@ -155,6 +157,28 @@ fn rotational(drive: &Handle) -> Field<bool> {
     // Lido por deslocamento: um booleano inválido em Rust seria indefinido.
     const OFFSET: usize = std::mem::offset_of!(DEVICE_SEEK_PENALTY_DESCRIPTOR, IncursSeekPenalty);
     provided(buffer.get(OFFSET).map(|b| *b != 0))
+}
+
+/// Limites do fabricante. Um disco que não os define devolve um valor fora da
+/// faixa possível.
+fn temperature_limits(drive: &Handle) -> Field<(Option<f64>, Option<f64>)> {
+    let buffer = property(drive, StorageDeviceTemperatureProperty)?;
+    // Lidos por deslocamento, porque a estrutura tem booleanos.
+    let celsius = |offset: usize| {
+        let bytes = buffer.get(offset..offset + 2)?.try_into().ok()?;
+        let value = i16::from_le_bytes(bytes);
+        (30..=130).contains(&value).then_some(f64::from(value))
+    };
+    Ok((
+        celsius(std::mem::offset_of!(
+            STORAGE_TEMPERATURE_DATA_DESCRIPTOR,
+            WarningTemperature
+        )),
+        celsius(std::mem::offset_of!(
+            STORAGE_TEMPERATURE_DATA_DESCRIPTOR,
+            CriticalTemperature
+        )),
+    ))
 }
 
 fn capacity(drive: &Handle) -> Field<u64> {

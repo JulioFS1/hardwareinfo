@@ -120,3 +120,44 @@ fn whole_drive() {
     );
     assert!(node.bytes > 0);
 }
+
+/// Procura arquivos com conteúdo que o Windows lista como se não ocupassem
+/// espaço, o que faria o mapa somar menos do que o disco usa.
+#[cfg(windows)]
+#[test]
+#[ignore = "demora e depende do computador"]
+fn files_listed_without_allocation() {
+    use hardware_monitor::{core::disk_usage::EntryKind, platform::list_dir};
+
+    for root in [r"C:\Windows", r"C:\Program Files", r"C:\ProgramData"] {
+        let mut pending = vec![PathBuf::from(root)];
+        let (mut files, mut empty, mut hidden, mut allocated) = (0u64, 0u64, 0u64, 0u64);
+        let started = Instant::now();
+        while let Some(folder) = pending.pop() {
+            if started.elapsed() > Duration::from_secs(60) {
+                println!("{root}: interrompido por tempo");
+                break;
+            }
+            for entry in list_dir(&folder).unwrap_or_default() {
+                let path = folder.join(&entry.name);
+                match entry.kind {
+                    EntryKind::Folder => pending.push(path),
+                    EntryKind::File => {
+                        files += 1;
+                        allocated += entry.allocated;
+                        if entry.allocated == 0 {
+                            empty += 1;
+                            hidden += fs::metadata(&path).map_or(0, |data| data.len());
+                        }
+                    }
+                    EntryKind::Skipped => {}
+                }
+            }
+        }
+        println!(
+            "{root}: {files} arquivos, {} MiB alocados; {empty} sem alocação, com {} MiB de conteúdo",
+            allocated >> 20,
+            hidden >> 20
+        );
+    }
+}

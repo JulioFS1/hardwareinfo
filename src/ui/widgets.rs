@@ -143,7 +143,7 @@ pub fn status_row(ui: &mut Ui, level: Level, name: &str, label: &str, detail: &s
     response
 }
 
-fn divider(painter: &Painter, rect: Rect, p: &Palette) {
+pub fn divider(painter: &Painter, rect: Rect, p: &Palette) {
     let stroke = Stroke::new(1.0, p.border);
     painter.hline(rect.x_range(), rect.bottom() - 0.5, stroke);
 }

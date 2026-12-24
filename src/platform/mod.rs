@@ -30,7 +30,7 @@ use crate::core::{
 };
 
 /// Sensores que mantêm consultas abertas entre as leituras.
-pub use inventory::{CpuSensors, DriveSensors, GpuSensors, ProcessSensors};
+pub use inventory::{CpuSensors, DriveSensors, GpuSensors, ProcessSensors, ThermalSensors};
 
 /// Tempo acumulado de um processador lógico desde a inicialização. A unidade
 /// depende da plataforma, mas é a mesma nos dois campos.

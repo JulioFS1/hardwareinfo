@@ -1,6 +1,6 @@
 //! Placa-mãe, BIOS e fabricante do computador.
 
-use super::{Collector, CollectorInfo, SampleResult, batch::Batch, smbios_error};
+use super::{Collector, CollectorInfo, SampleResult, batch::Batch, needs_driver, smbios_error};
 use crate::{
     core::{
         hardware::provided,
@@ -75,6 +75,14 @@ impl Collector for MotherboardCollector {
                     .secure_boot
                     .map(|on| if on { "Ativado" } else { "Desativado" }),
             );
+        out.from(Source::OperatingSystem, Origin::Measured);
+        for sensors in [
+            metric::BOARD_TEMPERATURES,
+            metric::BOARD_VOLTAGES,
+            metric::BOARD_FANS,
+        ] {
+            out.text::<&str>(sensors, Err(needs_driver()));
+        }
         Ok(out.finish())
     }
 }

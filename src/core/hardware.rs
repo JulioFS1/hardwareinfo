@@ -79,6 +79,8 @@ pub struct DriveInfo {
     pub rotational: Field<bool>,
     pub bytes: Field<u64>,
     pub health: Field<super::drive_health::Health>,
+    /// Temperaturas de atenção e crítica definidas pelo fabricante.
+    pub temperature_limits: Field<(Option<f64>, Option<f64>)>,
     pub volumes: Vec<VolumeInfo>,
 }
 

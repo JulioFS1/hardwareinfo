@@ -2,7 +2,7 @@
 
 Identificação, telemetria e diagnóstico de hardware para Windows 10 e 11 x64, em Rust com egui.
 
-Estado atual: **0.4.0**, com a Fase 3 (telemetria em tempo real), o mapa de espaço em disco e o uso por aplicativo. Veja [o relatório da versão](docs/VERSAO-0.4.0.md), [a arquitetura](docs/ARQUITETURA.md) e [as decisões técnicas](docs/DECISOES.md).
+Estado atual: **Fase 4 (sensores avançados e alertas)**. Veja [o relatório da fase](docs/FASE-4.md), [a arquitetura](docs/ARQUITETURA.md) e [as decisões técnicas](docs/DECISOES.md).
 
 ## Usar
 

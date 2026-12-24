@@ -47,6 +47,14 @@ fn samples(drive: DriveInfo) -> Vec<MetricSample> {
         .text(metric::DRIVE_KIND, kind)
         .bytes(metric::DRIVE_SIZE, drive.bytes);
     health(&mut out, drive.health);
+    let limits = drive.temperature_limits;
+    let (warning, critical) = match limits {
+        Ok((warning, critical)) => (provided(warning), provided(critical)),
+        Err(error) => (Err(error.clone()), Err(error)),
+    };
+    out.from(Source::StorageDriver, Origin::Advertised)
+        .number(metric::DRIVE_WARNING, Unit::Celsius, warning)
+        .number(metric::DRIVE_CRITICAL, Unit::Celsius, critical);
     for volume in drive.volumes {
         self::volume(&mut out, device.child(volume.letter), volume);
     }

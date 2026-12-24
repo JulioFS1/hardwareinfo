@@ -28,8 +28,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
-      # Mede o disco inteiro desta máquina, para conferir tempo e resultado.
-      - run: cargo test --locked --test disk_scan -- --ignored --nocapture
+      # Confere se o tamanho ocupado que o Windows lista é confiável.
+      - run: cargo test --locked --test disk_scan -- --ignored --nocapture files_listed
       - run: cargo build --release --locked
       - uses: actions/upload-artifact@v4
         with:

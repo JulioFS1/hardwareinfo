@@ -1,5 +1,6 @@
 //! Interface em egui. Lê o [`AppState`] e nunca consulta o hardware.
 
+mod alerts;
 mod app_ranking;
 mod charts;
 mod cpu;
@@ -14,6 +15,7 @@ mod motherboard;
 mod network;
 mod planned;
 mod power;
+mod sensors;
 mod settings;
 mod shell;
 mod storage;
@@ -88,6 +90,7 @@ impl eframe::App for HardwareMonitor {
             Page::Gpu => gpu::show(ui, state),
             Page::Motherboard => motherboard::show(ui, state),
             Page::Storage => storage::show(ui, state),
+            Page::Sensors => sensors::show(ui, state),
             Page::Network => network::show(ui, state),
             Page::Power => power::show(ui, state),
             Page::Monitoring => monitoring::show(ui, state),

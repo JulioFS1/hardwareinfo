@@ -30,6 +30,11 @@
 28. **Uso de GPU por aplicativo é o do motor mais ocupado.** O total da placa vem da NVML, que mede de outra forma. Com a placa ociosa e em clock baixo, os dois números podem diferir.
 29. **Nomes de aplicativos fora do diagnóstico e sem histórico.** Revelam o que a pessoa usa.
 30. **DLLs do sistema só de System32 também na carga do programa.** O executável usa `/DEPENDENTLOADFLAG:0x800`, que completa a decisão 6.
+31. **Alertas sem limites prontos.** A seção 3.6 veta limites térmicos universais. O aplicativo oferece o limite que o driver da placa de vídeo ou o disco informa; para o resto, o usuário escolhe.
+32. **Histerese nos alertas.** O valor precisa ficar além do limite pelo tempo escolhido e, para o alerta terminar, recuar uma margem (3 °C, 2 pontos percentuais ou 3 % do limite) pelo mesmo tempo. A falta de leitura não encerra um alerta.
+33. **Zonas térmicas pelos contadores do Windows.** O WMI só as mostra a administradores. São valores do firmware, que podem ser fixos e não equivalem à temperatura da CPU.
+34. **Hotspot, tensão e temperatura da VRAM em placas NVIDIA de consumo.** A NVML não os oferece, e as funções que outros programas usam não são documentadas. Ficam como "Não suportado".
+35. **Limitação da CPU pelo desempenho permitido.** O contador mostra que há um limite, mas não se a causa é energia ou temperatura.
 
 ## Bibliotecas
 

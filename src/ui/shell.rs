@@ -8,6 +8,7 @@ use eframe::egui::{
 use super::{
     icons::{self, Icon},
     theme::{self, palette},
+    widgets::Level,
 };
 use crate::app::{
     navigation::{Page, SECTIONS},
@@ -173,6 +174,7 @@ pub fn header(ui: &mut Ui, state: &mut AppState) {
                         "Monitorando"
                     };
                     ui.label(RichText::new(label).color(p.muted));
+                    alert_badge(ui, state);
                     if let Some(notice) = &state.notice {
                         ui.add_space(8.0);
                         ui.label(RichText::new(notice).color(p.text));
@@ -180,6 +182,32 @@ pub fn header(ui: &mut Ui, state: &mut AppState) {
                 });
             });
         });
+}
+
+/// Alertas ativos, visíveis em qualquer página. Um clique abre a lista.
+fn alert_badge(ui: &mut Ui, state: &mut AppState) {
+    let active = state.alerts.active();
+    let (count, worst) = active.fold((0, None), |(count, worst), occurrence| {
+        (count + 1, worst.max(Some(occurrence.rule.severity)))
+    });
+    let Some(worst) = worst else {
+        return;
+    };
+    let p = palette(ui);
+    let level = Level::from(worst);
+    ui.add_space(8.0);
+    let label = if count == 1 {
+        format!("1 alerta: {}", worst.label())
+    } else {
+        format!("{count} alertas: {}", worst.label())
+    };
+    let button = Button::new(label).stroke(Stroke::new(1.5, level.color(p)));
+    if ui.add(button).clicked() {
+        state.page = Page::Sensors;
+        state.showing_alerts = true;
+    }
+    let (rect, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+    level.paint(ui.painter(), rect.center(), p);
 }
 
 /// Área rolável. Cada página guarda a própria posição de rolagem.

@@ -4,7 +4,10 @@ use std::time::Duration;
 
 use sysinfo::System;
 
-use super::{Collector, CollectorInfo, SampleResult, WARM_UP, batch::Batch, not_started, os_error};
+use super::{
+    Collector, CollectorInfo, SampleResult, WARM_UP, batch::Batch, needs_driver, not_started,
+    os_error,
+};
 use crate::{
     core::{
         error::CollectorError,
@@ -122,14 +125,16 @@ fn sensors(readings: CpuReadings) -> Vec<MetricSample> {
         .number(metric::CPU_CLOCK_HIGHEST, Unit::Megahertz, highest)
         .from(Source::PerformanceCounters, Origin::Measured)
         .number(metric::CPU_POWER, Unit::Watt, readings.package_watts)
-        .from(Source::OperatingSystem, Origin::Measured)
-        .number::<f64>(
-            metric::CPU_TEMPERATURE,
-            Unit::Celsius,
-            Err(CollectorError::Unsupported(
-                "o Windows só dá acesso a este sensor por driver de kernel".into(),
-            )),
+        .number(metric::CPU_CORES_POWER, Unit::Watt, readings.cores_watts)
+        .number(metric::CPU_DRAM_POWER, Unit::Watt, readings.dram_watts)
+        .number(
+            metric::CPU_PERFORMANCE_LIMIT,
+            Unit::Percent,
+            readings.performance_limit,
         )
+        .from(Source::OperatingSystem, Origin::Measured)
+        .number::<f64>(metric::CPU_TEMPERATURE, Unit::Celsius, Err(needs_driver()))
+        .number::<f64>(metric::CPU_VOLTAGE, Unit::Volt, Err(needs_driver()))
         .from(Source::PerformanceCounters, Origin::Calculated);
     for (index, mhz) in clocks.into_iter().flatten().enumerate() {
         out.device(DeviceId::cpu_thread(index)).number(

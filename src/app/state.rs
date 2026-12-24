@@ -10,11 +10,14 @@ use std::{
 use chrono::{Local, TimeDelta, Utc};
 
 use super::{
+    alerts::{Alerts, Reading, Rule},
     data_dir,
     disk_usage::DiskUsage,
     format,
     navigation::Page,
+    sensors,
     settings::{self, Settings},
+    watch,
 };
 use crate::{
     collectors::{self, CollectorInfo},
@@ -36,6 +39,9 @@ pub struct AppState {
     pub store: MetricStore,
     pub probes: ProbeRun,
     pub disk: DiskUsage,
+    pub alerts: Alerts,
+    /// Aba aberta na página de sensores.
+    pub showing_alerts: bool,
     /// Filtro da lista de aplicativos. Não é gravado.
     pub app_filter: String,
     /// Aviso da última ação, exibido no cabeçalho.
@@ -62,6 +68,8 @@ impl AppState {
             store: MetricStore::new(retention(&settings)),
             probes: ProbeRun::start(platform::probes(), notify.clone()),
             disk: DiskUsage::new(notify.clone()),
+            alerts: Alerts::default(),
+            showing_alerts: false,
             app_filter: String::new(),
             notice: None,
             collectors: infos,
@@ -91,6 +99,29 @@ impl AppState {
         }
         self.probes.poll();
         self.disk.poll();
+        let mut alerts = std::mem::take(&mut self.alerts);
+        alerts.update(&self.settings.alerts, |rule| self.reading(rule));
+        self.alerts = alerts;
+    }
+
+    /// Leitura atual de uma regra. Dados antigos não contam.
+    fn reading(&self, rule: &Rule) -> Option<Reading> {
+        let metric = sensors::named(&rule.metric)?;
+        let device = DeviceId(rule.device.clone().into());
+        let sample = self.store.latest(&device, metric)?;
+        let current = self.status(sample) == SampleStatus::Available;
+        let sensors = || sensors::all(&self.store).into_iter();
+        Some(Reading {
+            value: sample.number().filter(|_| current)?,
+            unit: sample.unit,
+            at: sample.timestamp,
+            title: sensors()
+                .find(|s| s.device == device && s.metric == metric)
+                .map_or_else(
+                    || watch::device_name(&self.store, &device),
+                    |s| s.title(&self.store),
+                ),
+        })
     }
 
     pub fn collectors(&self) -> impl Iterator<Item = (CollectorInfo, &Health)> {

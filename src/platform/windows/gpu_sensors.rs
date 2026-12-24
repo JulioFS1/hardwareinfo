@@ -7,8 +7,10 @@
 use nvml_wrapper::{
     Device, Nvml,
     bitmasks::device::ThrottleReasons,
-    enum_wrappers::device::{Clock, TemperatureSensor},
+    enum_wrappers::device::{Clock, TemperatureSensor, TemperatureThreshold},
+    enums::device::SampleValue,
     error::NvmlError,
+    structs::device::FieldId,
 };
 use windows::{
     Wdk::Graphics::Direct3D::{
@@ -141,6 +143,9 @@ fn unavailable(error: &CollectorError) -> GpuReadings {
         core_mhz: missing(error),
         memory_mhz: missing(error),
         celsius: missing(error),
+        memory_celsius: missing(error),
+        slowdown_celsius: missing(error),
+        shutdown_celsius: missing(error),
         watts: missing(error),
         limit_watts: missing(error),
         power_load: missing(error),
@@ -210,6 +215,11 @@ fn with_nvml(gpu: &Device, common: GpuReadings) -> GpuReadings {
         core_mhz: field(gpu.clock_info(Clock::Graphics)).map(f64::from),
         memory_mhz: field(gpu.clock_info(Clock::Memory)).map(f64::from),
         celsius: field(gpu.temperature(TemperatureSensor::Gpu)).map(f64::from),
+        memory_celsius: memory_celsius(gpu),
+        slowdown_celsius: field(gpu.temperature_threshold(TemperatureThreshold::Slowdown))
+            .map(f64::from),
+        shutdown_celsius: field(gpu.temperature_threshold(TemperatureThreshold::Shutdown))
+            .map(f64::from),
         power_load: power.clone().and_then(|power| {
             let limit = limit.clone()?;
             provided((limit > 0.0).then(|| power / limit * 100.0))
@@ -226,6 +236,26 @@ fn with_nvml(gpu: &Device, common: GpuReadings) -> GpuReadings {
             (0..count).map(fan).collect()
         }),
         ..common
+    }
+}
+
+/// Só placas profissionais e algumas com memória HBM informam este sensor.
+fn memory_celsius(gpu: &Device) -> Field<f64> {
+    /// `NVML_FI_DEV_MEMORY_TEMP`.
+    const MEMORY_TEMPERATURE: FieldId = FieldId(82);
+    let error = |e: NvmlError| nvml_error(&e);
+    let values = gpu.field_values_for(&[MEMORY_TEMPERATURE]).map_err(error)?;
+    let sample = provided(values.into_iter().next())?.map_err(error)?;
+    let celsius = match sample.value.map_err(error)? {
+        SampleValue::U32(value) => f64::from(value),
+        SampleValue::U64(value) => value as f64,
+        _ => 0.0,
+    };
+    // Uma placa ligada nunca está a 0 °C: é um campo não preenchido.
+    if celsius > 0.0 {
+        Ok(celsius)
+    } else {
+        Err(nvml_error(&NvmlError::NotSupported))
     }
 }
 

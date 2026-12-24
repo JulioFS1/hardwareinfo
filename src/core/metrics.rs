@@ -95,6 +95,12 @@ pub mod metric {
     pub const CPU_CLOCK_HIGHEST: Metric = Metric("cpu.clock.highest");
     pub const CPU_TEMPERATURE: Metric = Metric("cpu.temperature");
     pub const CPU_POWER: Metric = Metric("cpu.power");
+    pub const CPU_CORES_POWER: Metric = Metric("cpu.power.cores");
+    pub const CPU_DRAM_POWER: Metric = Metric("cpu.power.dram");
+    pub const CPU_VOLTAGE: Metric = Metric("cpu.voltage");
+    /// Desempenho que o Windows e o firmware permitem agora. Abaixo de 100 %,
+    /// há um limite de energia ou de temperatura em ação.
+    pub const CPU_PERFORMANCE_LIMIT: Metric = Metric("cpu.performance_limit");
     pub const CPU_L1D: Metric = Metric("cpu.cache.l1d");
     pub const CPU_L1I: Metric = Metric("cpu.cache.l1i");
     pub const CPU_L2: Metric = Metric("cpu.cache.l2");
@@ -154,6 +160,12 @@ pub mod metric {
     pub const GPU_CLOCK: Metric = Metric("gpu.clock.core");
     pub const GPU_MEMORY_CLOCK: Metric = Metric("gpu.clock.memory");
     pub const GPU_TEMPERATURE: Metric = Metric("gpu.temperature");
+    pub const GPU_HOTSPOT: Metric = Metric("gpu.temperature.hotspot");
+    pub const GPU_MEMORY_TEMPERATURE: Metric = Metric("gpu.temperature.memory");
+    /// Temperaturas em que a placa reduz o clock e desliga, segundo o driver.
+    pub const GPU_SLOWDOWN: Metric = Metric("gpu.temperature.slowdown");
+    pub const GPU_SHUTDOWN: Metric = Metric("gpu.temperature.shutdown");
+    pub const GPU_VOLTAGE: Metric = Metric("gpu.voltage");
     pub const GPU_POWER: Metric = Metric("gpu.power");
     pub const GPU_POWER_LIMIT: Metric = Metric("gpu.power.limit");
     pub const GPU_POWER_LOAD: Metric = Metric("gpu.power.load");
@@ -169,6 +181,11 @@ pub mod metric {
     pub const BOARD_SERIAL: Metric = Metric("board.serial");
     pub const BOARD_CHIPSET: Metric = Metric("board.chipset");
     pub const BOARD_SLOTS: Metric = Metric("board.slots");
+    pub const BOARD_TEMPERATURES: Metric = Metric("board.temperatures");
+    pub const BOARD_VOLTAGES: Metric = Metric("board.voltages");
+    pub const BOARD_FANS: Metric = Metric("board.fans");
+    pub const ZONE_NAME: Metric = Metric("thermal_zone.name");
+    pub const ZONE_TEMPERATURE: Metric = Metric("thermal_zone.temperature");
     pub const BIOS_VENDOR: Metric = Metric("bios.vendor");
     pub const BIOS_VERSION: Metric = Metric("bios.version");
     pub const BIOS_DATE: Metric = Metric("bios.date");
@@ -186,6 +203,9 @@ pub mod metric {
     pub const DRIVE_SIZE: Metric = Metric("storage.size");
     pub const DRIVE_HEALTH: Metric = Metric("storage.health");
     pub const DRIVE_TEMPERATURE: Metric = Metric("storage.temperature");
+    /// Limites de temperatura definidos pelo fabricante do disco.
+    pub const DRIVE_WARNING: Metric = Metric("storage.temperature.warning");
+    pub const DRIVE_CRITICAL: Metric = Metric("storage.temperature.critical");
     pub const DRIVE_USED: Metric = Metric("storage.percentage_used");
     pub const DRIVE_SPARE: Metric = Metric("storage.available_spare");
     pub const DRIVE_READ: Metric = Metric("storage.total_read");
@@ -495,6 +515,10 @@ impl MetricSample {
             Outcome::Value(Value::Number(n)) => Some(*n),
             _ => None,
         }
+    }
+
+    pub fn has_value(&self) -> bool {
+        matches!(self.outcome, Outcome::Value(_))
     }
 
     pub fn status(&self) -> SampleStatus {

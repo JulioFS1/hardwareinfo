@@ -31,6 +31,7 @@ const ACTIVITY: &[(&str, Metric)] = &[
 
 const HEALTH: &[(&str, Metric)] = &[
     ("Temperatura", metric::DRIVE_TEMPERATURE),
+    ("Limite do fabricante", metric::DRIVE_WARNING),
     ("Vida útil consumida", metric::DRIVE_USED),
     ("Reserva disponível", metric::DRIVE_SPARE),
     ("Total lido", metric::DRIVE_READ),

@@ -1,10 +1,12 @@
 //! Estado do aplicativo, independente da biblioteca gráfica.
 
+pub mod alerts;
 pub mod disk_usage;
 pub mod format;
 pub mod logging;
 pub mod navigation;
 pub mod ranking;
+pub mod sensors;
 pub mod settings;
 pub mod state;
 pub mod watch;
