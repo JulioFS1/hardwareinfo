@@ -242,7 +242,8 @@ pub fn empty(ui: &mut Ui, state: &AppState, collector: &str, none: &str) {
     });
 }
 
-fn property(ui: &mut Ui, label: &str, sample: Option<&MetricSample>, show_source: bool) {
+/// Linha de uma leitura, com cópia ao clicar ou o motivo da ausência.
+pub fn property(ui: &mut Ui, label: &str, sample: Option<&MetricSample>, show_source: bool) {
     let p = palette(ui);
     let value = sample.and_then(format::sample);
     // Vale até o aplicativo fechar.

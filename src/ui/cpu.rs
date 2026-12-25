@@ -24,6 +24,7 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
             ("Clock mais alto", metric::CPU_CLOCK_HIGHEST),
             ("Consumo do pacote", metric::CPU_POWER),
             ("Temperatura do pacote", metric::CPU_TEMPERATURE),
+            ("Tensão (Vcore)", metric::CPU_VOLTAGE),
         ];
         properties(ui, state, &DeviceId::CPU, &rows, true);
     });

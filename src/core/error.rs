@@ -10,6 +10,9 @@ pub enum CollectorError {
     NotReported,
     #[error("recurso não suportado: {0}")]
     Unsupported(String),
+    /// A entrada existe, mas não há sensor ligado a ela.
+    #[error("sensor ausente: {0}")]
+    Absent(String),
     #[error("permissão insuficiente: {0}")]
     PermissionDenied(String),
     #[error("driver ou biblioteca ausente: {0}")]
@@ -25,6 +28,7 @@ impl CollectorError {
         match self {
             Self::NotReported => SampleStatus::NotReported,
             Self::Unsupported(_) => SampleStatus::Unsupported,
+            Self::Absent(_) => SampleStatus::SensorNotPresent,
             Self::PermissionDenied(_) => SampleStatus::PermissionDenied,
             Self::DriverUnavailable(_) => SampleStatus::DriverUnavailable,
             Self::Temporary(_) => SampleStatus::TemporarilyUnavailable,

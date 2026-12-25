@@ -54,6 +54,10 @@ Também não é um coletor: a lista tem hierarquia e muda por aviso do sistema, 
 - `monitoring::archive` soma a energia por dia e por componente; `app::energy` guarda o resumo e calcula o custo.
 - `monitoring::benchmark` roda os testes em uma thread que pode ser cancelada. `app::benchmarks` guarda até 20 resultados por componente em `desempenho.json`.
 
+## Sensores de outro programa
+
+`collectors::external` consulta o LibreHardwareMonitor por `platform::local_http`, e `core::external` interpreta a resposta. A porta fica em um valor atômico compartilhado com `AppState`; zero desliga a leitura. Com a opção desligada, o mesmo coletor informa por que os sensores faltam.
+
 ## Garantias
 
 - **Indisponível nunca vira zero.** O valor de uma leitura fica em `Outcome::Value`. Sem valor, só existe `Outcome::Missing`, com estado e motivo.

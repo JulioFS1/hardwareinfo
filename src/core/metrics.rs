@@ -184,6 +184,11 @@ pub mod metric {
     pub const BOARD_TEMPERATURES: Metric = Metric("board.temperatures");
     pub const BOARD_VOLTAGES: Metric = Metric("board.voltages");
     pub const BOARD_FANS: Metric = Metric("board.fans");
+    /// Sensores lidos por outro programa: componente, nome e valor.
+    pub const EXTERNAL_PART: Metric = Metric("external.part");
+    pub const EXTERNAL_NAME: Metric = Metric("external.name");
+    pub const EXTERNAL_TEMPERATURE: Metric = Metric("external.temperature");
+    pub const EXTERNAL_VOLTAGE: Metric = Metric("external.voltage");
     pub const ZONE_NAME: Metric = Metric("thermal_zone.name");
     pub const ZONE_TEMPERATURE: Metric = Metric("thermal_zone.temperature");
     pub const BIOS_VENDOR: Metric = Metric("bios.vendor");
@@ -340,6 +345,8 @@ pub enum Source {
     PerformanceCounters,
     /// Consultas diretas ao driver do disco.
     StorageDriver,
+    /// Programa à parte, consultado só se a pessoa ligar.
+    LibreHardwareMonitor,
     /// Tabelas de nomes embutidas no aplicativo.
     BuiltIn,
 }
@@ -357,6 +364,7 @@ impl Source {
             Self::Nvml => "NVIDIA NVML",
             Self::PerformanceCounters => "Contadores do Windows",
             Self::StorageDriver => "Driver do disco",
+            Self::LibreHardwareMonitor => "LibreHardwareMonitor",
             Self::BuiltIn => "Tabela interna",
         }
     }

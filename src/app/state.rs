@@ -4,6 +4,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     fs, io,
     path::PathBuf,
+    sync::atomic::Ordering,
     time::{Duration, Instant},
 };
 
@@ -28,7 +29,7 @@ use super::{
     watch,
 };
 use crate::{
-    collectors::{self, CollectorInfo},
+    collectors::{self, CollectorInfo, ExternalPort},
     core::{
         compat::CompatReport,
         fingerprint::Fingerprint,
@@ -78,6 +79,7 @@ pub struct AppState {
     collectors: Vec<CollectorInfo>,
     health: HashMap<&'static str, Health>,
     monitor: Monitor,
+    external_port: ExternalPort,
     paused: bool,
     notify: Notify,
     settings_path: Option<PathBuf>,
@@ -105,7 +107,8 @@ impl AppState {
             .as_deref()
             .map(settings::load)
             .unwrap_or_default();
-        let collectors = collectors::all();
+        let external_port = ExternalPort::new(settings.external.active_port().into());
+        let collectors = collectors::all(external_port.clone());
         let infos = collectors.iter().map(|c| c.info()).collect();
         Self {
             page: Page::default(),
@@ -133,6 +136,7 @@ impl AppState {
             collectors: infos,
             health: HashMap::new(),
             monitor: Monitor::start(collectors, &settings.interval_map(), notify.clone()),
+            external_port,
             paused: false,
             notify,
             settings_path,
@@ -473,6 +477,8 @@ impl AppState {
             _ => self.open_archive(),
         }
         self.store.set_retention(retention(&self.settings));
+        self.external_port
+            .store(self.settings.external.active_port(), Ordering::Relaxed);
         for info in &self.collectors {
             if let Some(interval) = self.interval(*info) {
                 self.monitor.set_interval(info.id, interval);

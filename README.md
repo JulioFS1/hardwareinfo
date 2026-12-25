@@ -12,6 +12,8 @@ Abra `hardware-monitor.exe`. Não precisa instalar nem executar como administrad
 
 Configurações, histórico, assinaturas e logs ficam em `%LOCALAPPDATA%\HardwareMonitor\data`. Nada é enviado pela rede.
 
+A temperatura da CPU e os sensores da placa-mãe podem ser lidos do LibreHardwareMonitor. Veja [como ligar](docs/VERSAO-0.9.0.md).
+
 ## Compilar
 
 No Windows, com [Rust](https://rustup.rs) 1.95 ou mais novo e as Build Tools do Visual Studio (carga de trabalho C++):

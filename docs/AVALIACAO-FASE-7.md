@@ -7,7 +7,7 @@ O que o roadmap pede para avaliar, o que entrou na versão 0.8.0 e o que ficou d
 | Overlay de monitoramento | Feito: painel flutuante |
 | Monitoramento avançado de energia | Feito: energia e custo por período |
 | Benchmarks | Feito: processador, memória e disco |
-| Sensores adicionais | Depende de uma escolha sobre driver de kernel |
+| Sensores adicionais | Feito na [versão 0.9.0](VERSAO-0.9.0.md), pelo LibreHardwareMonitor |
 | Outros fabricantes de GPU | Adiado até haver uma placa para testar |
 | Linux | Viável, em uma versão própria |
 | macOS | Não recomendado agora |
@@ -25,7 +25,7 @@ Temperatura da CPU, tensões e ventoinhas da placa-mãe só podem ser lidas por 
 
 O LibreHardwareMonitor atual lê esses sensores com o PawnIO, que substituiu o WinRing0, driver com falhas de segurança conhecidas. **O anticheat da FACEIT bloqueava o PawnIO** na última informação encontrada, de setembro de 2026. Isso importa para quem joga nessa plataforma e vale também para a segunda opção.
 
-Recomendação: a segunda opção, desligada por padrão. Cada leitura traria a origem "LibreHardwareMonitor", e os campos voltariam a "Não suportado" quando ele estivesse fechado. Nada foi implementado; a escolha é do usuário.
+Recomendação: a segunda opção, desligada por padrão. Cada leitura traria a origem "LibreHardwareMonitor", e os campos ficariam sem leitura quando ele estivesse fechado. O usuário escolheu esta opção, que está na [versão 0.9.0](VERSAO-0.9.0.md).
 
 ## Outros fabricantes de GPU
 

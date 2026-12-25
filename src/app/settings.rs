@@ -24,6 +24,31 @@ pub enum ThemeChoice {
     Dark,
 }
 
+/// Leitura de sensores pelo LibreHardwareMonitor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExternalSensors {
+    pub on: bool,
+    pub port: u16,
+}
+
+impl Default for ExternalSensors {
+    /// A porta é a que o programa usa de fábrica.
+    fn default() -> Self {
+        Self {
+            on: false,
+            port: 8085,
+        }
+    }
+}
+
+impl ExternalSensors {
+    /// Porta a consultar, ou zero quando a leitura está desligada.
+    pub fn active_port(self) -> u16 {
+        if self.on { self.port } else { 0 }
+    }
+}
+
 /// Campos ausentes recebem o padrão, então arquivos antigos continuam válidos.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -48,6 +73,7 @@ pub struct Settings {
     pub overlay: OverlayView,
     /// Preço do kWh, em reais. Zero quando não foi informado.
     pub energy_price: f64,
+    pub external: ExternalSensors,
 }
 
 impl Default for Settings {
@@ -66,6 +92,7 @@ impl Default for Settings {
             notifications: true,
             overlay: OverlayView::default(),
             energy_price: 0.0,
+            external: ExternalSensors::default(),
         }
     }
 }
@@ -81,6 +108,7 @@ impl Settings {
             self.energy_price = 0.0;
         }
         self.energy_price = self.energy_price.clamp(0.0, 100.0);
+        self.external.port = self.external.port.max(1);
         self.overlay.sanitize();
         self.apps.rows = self.apps.rows.clamp(1, 20);
         self.history_minutes = self.history_minutes.clamp(1, 60);

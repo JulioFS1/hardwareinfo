@@ -1,21 +1,22 @@
 //! Preferências. Cada mudança é aplicada e gravada na hora.
 
 use chrono::{DateTime, Local};
-use eframe::egui::{RichText, Ui};
+use eframe::egui::{DragValue, RichText, Ui};
 
 use super::{
     theme::palette,
-    widgets::{GAP, choices, dialog, dialog_buttons, panel, setting_row},
+    widgets::{GAP, Level, choices, dialog, dialog_buttons, panel, setting_row, status_row},
 };
 use crate::{
     app::{
         format,
         settings::{
-            ARCHIVE_CHOICES, HISTORY_CHOICES, INTERVAL_CHOICES, SCALE_CHOICES, Settings,
-            ThemeChoice,
+            ARCHIVE_CHOICES, ExternalSensors, HISTORY_CHOICES, INTERVAL_CHOICES, SCALE_CHOICES,
+            Settings, ThemeChoice,
         },
         state::AppState,
     },
+    core::metrics::{Outcome, Source},
     platform::Autostart,
 };
 
@@ -69,6 +70,9 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
             });
         }
     });
+    panel(ui, "Sensores de outro programa", |ui| {
+        external(ui, state, &mut settings.external);
+    });
     if state.autostart != Autostart::Unsupported {
         panel(ui, "Windows", |ui| windows(ui, state, &mut settings));
     }
@@ -115,6 +119,52 @@ fn archive(ui: &mut Ui, state: &mut AppState) {
         is_asking &= !closed;
     }
     ui.data_mut(|data| data.insert_temp(asking, is_asking));
+}
+
+/// O Windows só mostra estes sensores a um driver de kernel, que o aplicativo
+/// não tem.
+fn external(ui: &mut Ui, state: &AppState, external: &mut ExternalSensors) {
+    let muted = palette(ui).muted;
+    let was_on = external.on;
+    setting_row(ui, "Ler do LibreHardwareMonitor", |ui| {
+        let options = [(false, "Não".to_owned()), (true, "Sim".to_owned())];
+        choices(ui, "externo", &mut external.on, options);
+        let hint = "Temperatura da CPU, tensões e ventoinhas da placa-mãe.";
+        ui.label(RichText::new(hint).color(muted));
+    });
+    if external.on {
+        setting_row(ui, "Porta", |ui| {
+            let port = DragValue::new(&mut external.port).range(1..=u16::MAX);
+            ui.add(port.update_while_editing(false));
+            let hint = "A do programa é 8085, se ninguém mudou.";
+            ui.label(RichText::new(hint).color(muted));
+        });
+    }
+    if external.on && was_on {
+        let (level, title, detail) = external_status(state);
+        status_row(ui, level, title, "", &detail);
+    }
+    let steps = "Abra o LibreHardwareMonitor como administrador e ligue Options > Remote Web Server > Run. Ele é um programa à parte, gratuito, e instala um driver próprio, que alguns anticheats bloqueiam. O Hardware Monitor só consulta o endereço 127.0.0.1, neste computador.";
+    ui.label(RichText::new(steps).color(muted));
+}
+
+fn external_status(state: &AppState) -> (Level, &'static str, String) {
+    let samples = state.store.snapshot().into_iter();
+    let samples: Vec<_> = samples
+        .filter(|sample| sample.source == Source::LibreHardwareMonitor)
+        .collect();
+    let count = samples.iter().filter(|s| s.number().is_some()).count();
+    if count > 0 {
+        return (
+            Level::Ok,
+            "Conectado",
+            format!("{count} sensores com leitura"),
+        );
+    }
+    match samples.first().map(|sample| sample.outcome()) {
+        Some(Outcome::Missing { detail, .. }) => (Level::Warning, "Sem leitura", detail.clone()),
+        _ => (Level::Neutral, "Consultando", String::new()),
+    }
 }
 
 fn windows(ui: &mut Ui, state: &mut AppState, settings: &mut Settings) {

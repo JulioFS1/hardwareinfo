@@ -1,9 +1,12 @@
 //! Indicadores que podem ser acompanhados na página de monitoramento.
 
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
     app::format,
+    collectors::EXTERNAL_PREFIX,
     core::metrics::{DeviceId, Metric, metric},
     monitoring::history::MetricStore,
 };
@@ -34,6 +37,7 @@ const CATALOG: &[(Metric, &str)] = &[
     (metric::DRIVE_TEMPERATURE, "Temperatura"),
     (metric::NET_DOWN, "Download"),
     (metric::NET_UP, "Upload"),
+    (metric::EXTERNAL_TEMPERATURE, "Temperatura"),
     (metric::BATTERY_CHARGE, "Carga"),
     (metric::BATTERY_RATE, "Potência"),
 ];
@@ -98,7 +102,7 @@ impl Watch {
 pub struct Indicator {
     pub device: DeviceId,
     pub metric: Metric,
-    pub label: &'static str,
+    pub label: Cow<'static, str>,
 }
 
 /// Indicadores de um componente.
@@ -127,7 +131,7 @@ pub fn available(store: &MetricStore) -> Vec<Group> {
             .map(|(metric, label)| Indicator {
                 device: device.clone(),
                 metric: *metric,
-                label,
+                label: Cow::Borrowed(label),
             })
             .collect();
         (!indicators.is_empty()).then(|| Group {
@@ -135,7 +139,41 @@ pub fn available(store: &MetricStore) -> Vec<Group> {
             indicators,
         })
     };
-    devices.into_iter().filter_map(group).collect()
+    let mut groups: Vec<_> = devices.into_iter().filter_map(group).collect();
+    add_external(store, &mut groups);
+    groups
+}
+
+/// Sensores lidos por outro programa, juntos por componente.
+fn add_external(store: &MetricStore, groups: &mut Vec<Group>) {
+    for device in store.devices(EXTERNAL_PREFIX) {
+        let Some((part, name)) = external_name(store, &device) else {
+            continue;
+        };
+        let metrics = [metric::EXTERNAL_TEMPERATURE, metric::FAN_RPM];
+        let measured = |metric: &Metric| store.stats(&device, *metric).is_some();
+        let Some(metric) = metrics.into_iter().find(measured) else {
+            continue;
+        };
+        let indicator = Indicator {
+            metric,
+            label: name.into(),
+            device,
+        };
+        match groups.iter_mut().find(|group| group.name == part) {
+            Some(group) => group.indicators.push(indicator),
+            None => groups.push(Group {
+                name: part,
+                indicators: vec![indicator],
+            }),
+        }
+    }
+}
+
+/// Componente e nome de um sensor lido por outro programa.
+pub fn external_name(store: &MetricStore, device: &DeviceId) -> Option<(String, String)> {
+    let text = |metric| store.latest(device, metric).and_then(format::sample);
+    Some((text(metric::EXTERNAL_PART)?, text(metric::EXTERNAL_NAME)?))
 }
 
 /// Nome curto de um componente para listas e títulos.
@@ -149,6 +187,9 @@ pub fn device_name(store: &MetricStore, device: &DeviceId) -> String {
     }
     if *device == DeviceId::BOARD {
         return "Placa-mãe".into();
+    }
+    if let Some((part, name)) = external_name(store, device) {
+        return format!("{part}, {name}");
     }
     if let Some(name) = text(device, metric::ZONE_NAME) {
         return format!("Zona térmica {name}");
@@ -181,7 +222,7 @@ mod tests {
     use super::*;
     use crate::core::{
         error::CollectorError,
-        metrics::{MetricSample, Origin, Source, Unit},
+        metrics::{MetricSample, Origin, Source, Unit, Value},
     };
 
     #[test]
@@ -206,5 +247,40 @@ mod tests {
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0].indicators.len(), 1);
         assert_eq!(groups[1].name, "Ventoinha 1, gpu0");
+    }
+
+    #[test]
+    fn external_sensors_join_the_component_they_measure() {
+        let (source, origin) = (Source::LibreHardwareMonitor, Origin::Measured);
+        let sample = |device: &DeviceId, metric, value: Value| {
+            MetricSample::new(device.clone(), metric, Unit::None, source, origin, value)
+        };
+        let core = DeviceId::numbered(EXTERNAL_PREFIX, "a");
+        let fan = DeviceId::numbered(EXTERNAL_PREFIX, "b");
+        let mut store = MetricStore::new(TimeDelta::minutes(1));
+        store.apply(
+            "external",
+            vec![
+                sample(&DeviceId::CPU, metric::CPU_TEMPERATURE, 60.0.into()),
+                sample(&core, metric::EXTERNAL_PART, "Processador".into()),
+                sample(&core, metric::EXTERNAL_NAME, "P-Core #1".into()),
+                sample(&core, metric::EXTERNAL_TEMPERATURE, 55.0.into()),
+                sample(&fan, metric::EXTERNAL_PART, "Placa-mãe".into()),
+                sample(&fan, metric::EXTERNAL_NAME, "Fan #1".into()),
+                sample(&fan, metric::FAN_RPM, 900.0.into()),
+            ],
+        );
+        let groups = available(&store);
+        let labels = |group: &Group| -> Vec<_> {
+            group
+                .indicators
+                .iter()
+                .map(|i| i.label.to_string())
+                .collect()
+        };
+        assert_eq!(groups.len(), 2);
+        assert_eq!(labels(&groups[0]), ["Temperatura", "P-Core #1"]);
+        assert_eq!(labels(&groups[1]), ["Fan #1"]);
+        assert_eq!(device_name(&store, &fan), "Placa-mãe, Fan #1");
     }
 }

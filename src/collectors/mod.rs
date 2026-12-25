@@ -7,6 +7,7 @@ mod app_usage;
 mod batch;
 mod cpu;
 mod drive_activity;
+mod external;
 mod gpu;
 mod memory;
 mod motherboard;
@@ -19,6 +20,7 @@ mod thermal;
 
 use std::time::Duration;
 
+pub use external::{BOARD_PART, ExternalPort, PREFIX as EXTERNAL_PREFIX};
 pub use processes::PREFIX as PROCESS_PREFIX;
 
 use crate::core::{error::CollectorError, metrics::MetricSample};
@@ -85,7 +87,7 @@ pub trait Collector: Send {
     }
 }
 
-pub fn all() -> Vec<Box<dyn Collector>> {
+pub fn all(external: ExternalPort) -> Vec<Box<dyn Collector>> {
     vec![
         Box::new(system::SystemCollector),
         Box::new(cpu::CpuCollector::default()),
@@ -97,6 +99,7 @@ pub fn all() -> Vec<Box<dyn Collector>> {
         Box::new(network::NetworkCollector::default()),
         Box::new(power::PowerCollector),
         Box::new(thermal::ThermalCollector::default()),
+        Box::new(external::ExternalCollector::new(external)),
         Box::new(processes::ProcessCollector::default()),
         Box::new(app_usage::AppUsageCollector::default()),
     ]
@@ -113,9 +116,4 @@ fn smbios_error() -> CollectorError {
 
 fn not_started() -> CollectorError {
     CollectorError::Temporary("coletor ainda não inicializado".into())
-}
-
-fn needs_driver() -> CollectorError {
-    let detail = "o Windows só dá acesso a este sensor por driver de kernel";
-    CollectorError::Unsupported(detail.into())
 }

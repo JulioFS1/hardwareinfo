@@ -7,6 +7,7 @@ mod common;
 mod direct_file;
 #[cfg(target_os = "linux")]
 mod linux;
+pub mod local_http;
 #[cfg(not(windows))]
 mod unsupported;
 #[cfg(windows)]

@@ -201,7 +201,11 @@ fn short_name(state: &AppState, device: &str) -> String {
         let number = fan.parse::<u32>().map_or(0, |n| n + 1);
         return format!("Ventoinha {number}");
     }
-    let name = watch::device_name(&state.store, &id);
+    let external = watch::external_name(&state.store, &id);
+    let name = match external {
+        Some((_, name)) => name,
+        None => watch::device_name(&state.store, &id),
+    };
     match name.char_indices().nth(16) {
         Some((end, _)) => format!("{}…", name[..end].trim_end()),
         None => name,

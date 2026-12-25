@@ -2,9 +2,14 @@
 
 use eframe::egui::Ui;
 
-use super::widgets::{GAP, panel, properties};
+use super::widgets::{GAP, panel, properties, property};
 use crate::{
-    app::state::AppState,
+    app::{
+        sensors::{self, Category},
+        state::AppState,
+        watch,
+    },
+    collectors,
     core::metrics::{DeviceId, metric},
 };
 
@@ -39,5 +44,25 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
         panel(ui, title, |ui| {
             properties(ui, state, &DeviceId::BOARD, rows, true);
         });
+    }
+    panel(ui, "Sensores", |ui| sensors(ui, state));
+}
+
+/// Leituras da própria placa ou, na falta delas, o motivo.
+fn sensors(ui: &mut Ui, state: &AppState) {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    for sensor in sensors::all(&state.store) {
+        let external = watch::external_name(&state.store, &sensor.device);
+        let label = match (&external, sensor.category) {
+            (Some((part, name)), _) if part == collectors::BOARD_PART => name.as_str(),
+            (None, Category::Temperature | Category::Voltage | Category::Fan)
+                if sensor.device == DeviceId::BOARD =>
+            {
+                sensor.label
+            }
+            _ => continue,
+        };
+        let sample = state.store.latest(&sensor.device, sensor.metric);
+        property(ui, label, sample, true);
     }
 }

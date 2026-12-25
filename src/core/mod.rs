@@ -6,6 +6,7 @@ pub mod devices;
 pub mod disk_usage;
 pub mod drive_health;
 pub mod error;
+pub mod external;
 pub mod fingerprint;
 pub mod hardware;
 pub mod metrics;

@@ -139,7 +139,7 @@ pub fn choose(ui: &mut Ui, group: &Group, watched: &mut Vec<Watch>) {
         for indicator in &group.indicators {
             let watch = Watch::new(&indicator.device, indicator.metric);
             let selected = watched.contains(&watch);
-            if toggle(ui, indicator.label, selected).clicked() {
+            if toggle(ui, &indicator.label, selected).clicked() {
                 if selected {
                     watched.retain(|w| *w != watch);
                 } else {

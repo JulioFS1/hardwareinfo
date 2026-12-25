@@ -59,6 +59,7 @@
 57. **Testes de desempenho em unidades reais, sem pontuação.** GB/s, GFLOPS e operações por segundo dizem o que foi medido. A comparação só acontece com o mesmo componente e o mesmo método, que tem um número de versão.
 58. **Teste de disco com um arquivo temporário de 1 GiB, sem o cache do Windows.** O arquivo é criado com a opção de apagar ao fechar, então some mesmo se o programa for encerrado. Os testes só rodam quando a pessoa pede.
 59. **Linux, macOS, ADLX e IGCL avaliados, e não implementados.** Falta hardware para validar os valores. A análise está em [AVALIACAO-FASE-7.md](AVALIACAO-FASE-7.md).
+60. **Sensores de kernel pelo LibreHardwareMonitor, desligado por padrão.** O aplicativo continua sem driver e só consulta `127.0.0.1`. O conteúdo é tratado como não confiável: há limites de tamanho, de tempo e de quantidade, e valores impossíveis aparecem como "Sensor ausente". Com o programa fechado, a leitura é "Indisponível agora", e uma nova tentativa ocorre a cada 10 s.
 
 ## Bibliotecas
 
