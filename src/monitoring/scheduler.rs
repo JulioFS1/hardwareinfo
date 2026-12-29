@@ -16,7 +16,7 @@ use std::{
 
 use crate::{
     collectors::{Collector, CollectorInfo, SampleResult},
-    core::{error::CollectorError, metrics::MetricSample},
+    core::{error::CollectorError, liveness, metrics::MetricSample},
 };
 
 /// Chamado quando há novidade, para a interface se redesenhar.
@@ -243,6 +243,7 @@ impl Runner {
     /// Executa o coletor contendo pânicos. Depois de um pânico, o estado
     /// interno dele não é confiável, então a thread termina.
     fn guard<T>(&mut self, call: impl FnOnce(&mut dyn Collector) -> T) -> Result<T, Finished> {
+        let _busy = liveness::busy(self.info.id);
         let collector = self.collector.as_mut();
         catch_unwind(AssertUnwindSafe(|| call(collector))).map_err(|_| {
             tracing::error!(coletor = self.info.id, "falha interna no coletor");

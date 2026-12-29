@@ -1,6 +1,6 @@
 [package]
 name = "hardware-monitor"
-version = "0.10.0"
+version = "0.10.1"
 edition = "2024"
 rust-version = "1.95"
 description = "Monitoramento e diagnóstico de hardware"
@@ -29,6 +29,9 @@ tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [target.'cfg(windows)'.dependencies]
+# DirectX 12 quando o OpenGL do computador falha. As demais opções do wgpu ficam de fora.
+eframe = { version = "0.38", default-features = false, features = ["wgpu_no_default_features"] }
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "dx12", "wgsl"] }
 libloading = "0.9"
 nvml-wrapper = "0.13"
 wmi = { version = "0.18", default-features = false }

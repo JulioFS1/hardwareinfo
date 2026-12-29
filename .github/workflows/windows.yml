@@ -34,6 +34,8 @@ jobs:
       # Grava 1 GiB e apaga, para conferir os testes de memória e disco.
       - run: cargo test --locked --lib -- --ignored --nocapture --test-threads=1
       - run: cargo test --locked --test windows_shell -- --ignored --nocapture --test-threads=1
+      # O Windows desta máquina desenha o DirectX 12 por software.
+      - run: cargo test --locked --test windows_directx -- --ignored --nocapture
       - run: cargo build --release --locked
       - uses: actions/upload-artifact@v4
         with:

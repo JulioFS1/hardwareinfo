@@ -43,7 +43,9 @@ pub use perf::{CpuSensors, DriveSensors, ThermalSensors};
 pub use processes::ProcessSensors;
 pub use program_history::program_history;
 pub use shell::{run_elevated, show_device_manager, show_device_properties, start_elevated};
-pub use startup::{Instance, autostart, set_autostart, single_instance};
+pub use startup::{
+    Instance, Opening, Waiting, ask_retry, autostart, set_autostart, single_instance,
+};
 pub use storage::drives;
 pub use system::{is_elevated, memory_commit};
 pub use tray::Tray;

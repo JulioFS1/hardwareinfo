@@ -14,8 +14,10 @@ use hardware_monitor::{
         logging,
         state::{AppState, MINIMIZED_FLAG},
     },
+    core::liveness,
     monitoring::{cpu_helper, device_control},
-    platform, ui,
+    platform::{self, Instance, Opening},
+    ui,
 };
 
 fn main() -> ExitCode {
@@ -42,12 +44,10 @@ fn main() -> ExitCode {
             cpu_helper::run_command(&port, &token).map_err(|error| error.to_string())
         }
         flag => {
-            let Some(_instance) = platform::single_instance() else {
-                tracing::info!("outra cópia já está aberta");
+            let Some(_instance) = take_turn() else {
                 return ExitCode::SUCCESS;
             };
-            let minimized = flag.is_some_and(|flag| flag == MINIMIZED_FLAG);
-            ui::run(minimized).map_err(|error| error.to_string())
+            open_window(flag.is_some_and(|flag| flag == MINIMIZED_FLAG))
         }
     };
     match result {
@@ -56,6 +56,53 @@ fn main() -> ExitCode {
             tracing::error!(error, "encerrado com erro");
             eprintln!("Erro: {error}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// `None` quando outra cópia já está aberta.
+fn take_turn() -> Option<Option<Instance>> {
+    const STUCK: &str = "Outra cópia do Hardware Monitor está aberta e não responde.\n\n\
+        Abra o Gerenciador de Tarefas, finalize \"Hardware Monitor\" e escolha Repetir.";
+    let mut waiting = match platform::single_instance() {
+        Ok(Opening::Alone(instance)) => return Some(Some(instance)),
+        Ok(Opening::AlreadyOpen) => {
+            tracing::info!("outra cópia já está aberta");
+            return None;
+        }
+        Ok(Opening::Stuck(waiting)) => waiting,
+        Err(error) => {
+            // Melhor abrir sem a garantia do que não abrir.
+            tracing::warn!(%error, "sem controle de cópias");
+            return Some(None);
+        }
+    };
+    tracing::warn!("outra cópia está aberta e não responde");
+    while platform::ask_retry(STUCK) {
+        match waiting.wait() {
+            Ok(instance) => return Some(Some(instance)),
+            Err(still) => waiting = still,
+        }
+    }
+    None
+}
+
+/// Uma falha no início dos gráficos muda o modo da tentativa seguinte.
+fn open_window(minimized: bool) -> Result<(), String> {
+    ui::watch();
+    loop {
+        let Err(error) = ui::run(minimized) else {
+            return Ok(());
+        };
+        let error = error.to_string();
+        tracing::error!(error, "a janela não abriu");
+        let text = format!(
+            "A janela não pôde ser aberta: {error}\n\n\
+             Escolha Repetir para tentar com outro modo gráfico."
+        );
+        liveness::stage("mostrar o erro ao usuário");
+        if !platform::ask_retry(&text) {
+            return Err(error);
         }
     }
 }

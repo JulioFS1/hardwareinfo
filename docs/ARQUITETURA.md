@@ -67,6 +67,7 @@ Com o LibreHardwareMonitor, o coletor consulta o LibreHardwareMonitor por `platf
 - **Indisponível nunca vira zero.** O valor de uma leitura fica em `Outcome::Value`. Sem valor, só existe `Outcome::Missing`, com estado e motivo.
 - **Falhas são isoladas.** Um pânico encerra só a thread do coletor. Um erro aumenta a espera entre tentativas até 30 s e a recuperação é automática.
 - **Dado antigo é identificado.** Após três intervalos sem atualização, a leitura aparece como "Dado antigo". Pausas e falhas interrompem a linha do gráfico.
+- **Travamentos deixam rastro.** `core::liveness` guarda a etapa da interface e as consultas em andamento, e um vigia registra no log quem parou de responder. `app::opening` lembra uma abertura que não terminou e troca o OpenGL pelo DirectX 12.
 - **Encerramento limitado.** O aplicativo espera no máximo 2 s pelas threads.
 
 - **Identificadores são sensíveis.** `Metric::is_sensitive` mantém fora do diagnóstico números de série, endereços de rede e nomes escolhidos pelo usuário. A interface só mostra números de série e MAC após um clique.

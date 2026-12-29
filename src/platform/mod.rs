@@ -36,8 +36,8 @@ use crate::core::{
 pub use direct_file::DirectFile;
 /// Sensores que mantêm consultas abertas entre as leituras.
 pub use inventory::{
-    CoreSensors, CpuSensors, DeviceWatch, DriveSensors, GpuSensors, Instance, Overlay,
-    ProcessSensors, ThermalSensors, Tray, single_instance,
+    CoreSensors, CpuSensors, DeviceWatch, DriveSensors, GpuSensors, Instance, Opening, Overlay,
+    ProcessSensors, ThermalSensors, Tray, Waiting, ask_retry, single_instance,
 };
 
 /// Tempo acumulado de um processador lógico desde a inicialização. A unidade

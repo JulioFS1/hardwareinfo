@@ -45,8 +45,26 @@ pub fn set_autostart(_: Option<&str>) -> Field<()> {
 
 pub struct Instance;
 
-pub fn single_instance() -> Option<Instance> {
-    Some(Instance)
+pub struct Waiting;
+
+impl Waiting {
+    pub fn wait(self) -> Result<Instance, Self> {
+        Ok(Instance)
+    }
+}
+
+pub enum Opening {
+    Alone(Instance),
+    AlreadyOpen,
+    Stuck(Waiting),
+}
+
+pub fn single_instance() -> Field<Opening> {
+    Ok(Opening::Alone(Instance))
+}
+
+pub fn ask_retry(_: &str) -> bool {
+    false
 }
 
 pub struct Overlay;

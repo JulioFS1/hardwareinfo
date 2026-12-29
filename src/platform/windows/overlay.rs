@@ -37,7 +37,10 @@ use windows::{
     core::{HSTRING, PCWSTR, w},
 };
 
-use super::{collector_error, tray::pump};
+use super::{
+    collector_error,
+    tray::{PATIENCE, pump},
+};
 use crate::{
     assets,
     core::{
@@ -92,7 +95,11 @@ impl Overlay {
             .name("painel".into())
             .spawn(move || match create(shared) {
                 Ok(window) => {
-                    let _ = ready.send(Ok(window.0 as usize));
+                    if ready.send(Ok(window.0 as usize)).is_err() {
+                        // Ninguém mais espera por esta janela.
+                        // SAFETY: ela pertence a esta thread.
+                        let _ = unsafe { DestroyWindow(window) };
+                    }
                     pump();
                 }
                 Err(error) => {
@@ -100,9 +107,10 @@ impl Overlay {
                 }
             })
             .map_err(|error| CollectorError::Query(error.to_string()))?;
+        // Um Explorer travado não pode segurar a janela principal.
         let window = started
-            .recv()
-            .map_err(|_| CollectorError::Query("a thread do painel terminou".into()))??;
+            .recv_timeout(PATIENCE)
+            .map_err(|_| CollectorError::Query("a thread do painel não respondeu".into()))??;
         Ok(Self {
             window,
             scene,

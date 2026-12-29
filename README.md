@@ -14,6 +14,8 @@ Configurações, histórico, assinaturas e logs ficam em `%LOCALAPPDATA%\Hardwar
 
 A temperatura da CPU e os sensores da placa-mãe são opcionais. A temperatura pode vir do [PawnIO](docs/VERSAO-0.10.0.md), e os dois podem vir do [LibreHardwareMonitor](docs/VERSAO-0.9.0.md).
 
+Se a janela travar ao abrir, veja a [versão 0.10.1](docs/VERSAO-0.10.1.md).
+
 ## Compilar
 
 No Windows, com [Rust](https://rustup.rs) 1.95 ou mais novo e as Build Tools do Visual Studio (carga de trabalho C++):

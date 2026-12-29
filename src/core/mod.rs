@@ -10,6 +10,7 @@ pub mod error;
 pub mod external;
 pub mod fingerprint;
 pub mod hardware;
+pub mod liveness;
 pub mod metrics;
 pub mod overlay;
 pub mod program_history;

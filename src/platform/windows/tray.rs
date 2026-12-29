@@ -12,6 +12,7 @@ use std::{
         mpsc::{self, Receiver, Sender},
     },
     thread::{self, JoinHandle},
+    time::Duration,
 };
 
 use windows::{
@@ -40,18 +41,22 @@ use windows::{
 
 use super::collector_error;
 use crate::{
-    core::{error::CollectorError, hardware::Field},
+    core::{error::CollectorError, hardware::Field, liveness},
     platform::{TrayEvent, TrayMenu},
 };
 
 pub const CLASS: PCWSTR = w!("HardwareMonitorBandeja");
 const WM_ICON: u32 = WM_APP + 1;
 const WM_COMMANDS: u32 = WM_APP + 2;
+/// Prazo para uma janela auxiliar existir.
+pub const PATIENCE: Duration = Duration::from_secs(5);
 /// Outra cópia foi aberta. O parâmetro é a versão dela.
 pub const WM_SECOND_INSTANCE: u32 = WM_APP + 3;
 /// Resposta de quem vai fechar para dar lugar a outra versão.
 pub const QUITTING: usize = 2;
-const SHOWN: usize = 1;
+pub const SHOWN: usize = 1;
+/// A janela desta cópia parou de responder.
+pub const FROZEN: usize = 3;
 
 const ICON_ID: u32 = 1;
 /// Logo depois do logon, o Explorer pode ainda não aceitar ícones.
@@ -117,7 +122,11 @@ impl Tray {
                 });
                 match create(state) {
                     Ok(window) => {
-                        let _ = ready.send(Ok(window.0 as usize));
+                        if ready.send(Ok(window.0 as usize)).is_err() {
+                            // Ninguém mais espera por esta janela.
+                            // SAFETY: ela pertence a esta thread.
+                            let _ = unsafe { DestroyWindow(window) };
+                        }
                         pump();
                     }
                     Err(error) => {
@@ -126,9 +135,10 @@ impl Tray {
                 }
             })
             .map_err(|error| CollectorError::Query(error.to_string()))?;
+        // Um Explorer travado não pode segurar a janela principal.
         let window = started
-            .recv()
-            .map_err(|_| CollectorError::Query("a thread do ícone terminou".into()))??;
+            .recv_timeout(PATIENCE)
+            .map_err(|_| CollectorError::Query("a thread do ícone não respondeu".into()))??;
         Ok(Self {
             window,
             commands,
@@ -329,6 +339,7 @@ extern "system" fn procedure(window: HWND, message: u32, first: WPARAM, second: 
             }
             LRESULT(0)
         }
+        WM_SECOND_INSTANCE if liveness::is_frozen() => LRESULT(FROZEN as isize),
         WM_SECOND_INSTANCE => {
             let same = first.0 == version();
             emit(if same {

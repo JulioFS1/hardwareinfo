@@ -62,12 +62,15 @@
 60. **Sensores de kernel pelo LibreHardwareMonitor, desligado por padrão.** O aplicativo continua sem driver e só consulta `127.0.0.1`. O conteúdo é tratado como não confiável: há limites de tamanho, de tempo e de quantidade, e valores impossíveis aparecem como "Sensor ausente". Com o programa fechado, a leitura é "Indisponível agora", e uma nova tentativa ocorre a cada 10 s.
 61. **Temperatura da CPU pelo PawnIO, em um auxiliar separado.** O driver só atende a administradores. Em vez de elevar a janela inteira, o programa executa a si mesmo para esta única leitura. Os dois conversam em `127.0.0.1`, com uma senha aleatória por execução, e o auxiliar não aceita comandos. O pedido de autorização só aparece com a janela visível e não se repete sozinho.
 62. **Módulo oficial do PawnIO embutido, sem modificação.** O driver recusa módulos sem a assinatura do projeto. O usado só lê registradores de uma lista. O instalador do driver não acompanha o programa: a pessoa o baixa do site oficial.
+63. **DirectX 12 quando o OpenGL falha na abertura.** Um driver de vídeo pode travar sem devolver um erro, então a tentativa é gravada em `abertura.txt` antes de começar. Se ela não terminou, a próxima usa o outro modo, e o que funcionou é mantido. A janela é considerada boa depois de 20 s de uso ou ao ser fechada normalmente.
+64. **Um vigia só para o log.** Uma thread percebe quando a interface ou uma consulta para de responder e registra a etapa. Ela não encerra nada. Se uma cópia travada impede outra de abrir, a nova avisa e pede que a pessoa a finalize no Gerenciador de Tarefas.
 
 ## Bibliotecas
 
 | Biblioteca | Uso | Licença |
 |---|---|---|
 | eframe 0.38 | Interface | MIT ou Apache-2.0 |
+| wgpu 30 (só DirectX 12) | Modo gráfico alternativo no Windows | MIT ou Apache-2.0 |
 | sysinfo 0.40 | Memória, sistema e processo | MIT |
 | windows 0.62, wmi 0.18 | APIs do Windows | MIT ou Apache-2.0 |
 | windows-registry 0.101 | Programas instalados e início com o Windows, no Registro | MIT ou Apache-2.0 |

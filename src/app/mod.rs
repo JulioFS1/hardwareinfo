@@ -13,6 +13,7 @@ pub mod format;
 pub mod labels;
 pub mod logging;
 pub mod navigation;
+pub mod opening;
 pub mod overlay;
 pub mod past;
 pub mod ranking;

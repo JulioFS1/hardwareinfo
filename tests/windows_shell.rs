@@ -5,7 +5,7 @@ use std::process::Command;
 
 use hardware_monitor::{
     core::overlay::{Cell, Corner, Line, Scene, Tone},
-    platform::{self, Autostart, Overlay, Tray},
+    platform::{self, Autostart, Opening, Overlay, Tray},
 };
 
 #[test]
@@ -74,8 +74,10 @@ fn the_floating_panel_opens_changes_and_closes() {
 #[test]
 #[ignore = "abre outro processo"]
 fn a_second_copy_gives_up_while_the_first_is_open() {
-    let instance = platform::single_instance();
-    assert!(instance.is_some());
+    let instance = platform::single_instance().unwrap();
+    assert!(matches!(instance, Opening::Alone(_)));
+    // É a janela da bandeja que responde à segunda cópia.
+    let _tray = Tray::start(|| {}).unwrap();
     let program = env!("CARGO_BIN_EXE_hardware-monitor");
     let status = Command::new(program).status().unwrap();
     assert!(status.success());

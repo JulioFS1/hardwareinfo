@@ -33,23 +33,37 @@ mod widgets;
 
 use std::{
     sync::Arc,
+    thread,
     time::{Duration, Instant},
 };
 
 use eframe::egui::{self, ViewportCommand};
 
 use crate::{
-    app::{navigation::Page, overlay::FloatingPanel, settings::Settings, state::AppState},
+    app::{
+        self,
+        navigation::Page,
+        opening::{Graphics, Opening},
+        overlay::FloatingPanel,
+        settings::Settings,
+        state::AppState,
+    },
+    core::liveness::{self, TICK, Watchdog},
     platform::{Tray, TrayEvent, TrayMenu},
 };
 
 /// Atualiza a idade das leituras mesmo sem eventos novos.
 const IDLE_REPAINT: Duration = Duration::from_secs(1);
+/// Tempo de uso normal que prova que o modo gráfico funciona.
+const OPENING_TRIAL: Duration = Duration::from_secs(20);
 /// Tempo para o Windows aceitar o ícone antes de a janela escondida voltar.
 const TRAY_PATIENCE: Duration = Duration::from_secs(60);
 
 /// Abre a janela. Com `minimized`, só o ícone na bandeja aparece.
 pub fn run(minimized: bool) -> eframe::Result {
+    let opening = Opening::begin(app::data_dir().as_deref());
+    let graphics = opening.graphics;
+    liveness::stage("criar a janela e iniciar a placa de vídeo");
     let viewport = egui::ViewportBuilder::default()
         .with_title("Hardware Monitor")
         .with_app_id("hardware-monitor")
@@ -58,18 +72,74 @@ pub fn run(minimized: bool) -> eframe::Result {
         .with_min_inner_size([960.0, 600.0])
         // Ela é escondida logo depois do primeiro quadro, sem tomar o foco.
         .with_active(!minimized);
-    let options = eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         viewport,
         ..Default::default()
     };
+    set_graphics(&mut options, graphics);
     eframe::run_native(
         "Hardware Monitor",
         options,
-        Box::new(|cc| Ok(Box::new(HardwareMonitor::new(&cc.egui_ctx, minimized)))),
+        Box::new(move |cc| {
+            log_graphics(cc);
+            let app = HardwareMonitor::new(&cc.egui_ctx, minimized, opening);
+            Ok(Box::new(app))
+        }),
     )
 }
 
+#[cfg(windows)]
+fn set_graphics(options: &mut eframe::NativeOptions, graphics: Graphics) {
+    use eframe::egui_wgpu::WgpuSetup;
+
+    options.renderer = match graphics {
+        Graphics::OpenGl => eframe::Renderer::Glow,
+        Graphics::DirectX => eframe::Renderer::Wgpu,
+    };
+    // Em um notebook com duas placas, a janela não precisa da mais potente.
+    if let WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+        setup.power_preference = wgpu::PowerPreference::LowPower;
+    }
+}
+
+#[cfg(not(windows))]
+fn set_graphics(_: &mut eframe::NativeOptions, _: Graphics) {}
+
+/// Registra a placa que desenha a janela.
+fn log_graphics(cc: &eframe::CreationContext<'_>) {
+    #[cfg(windows)]
+    if let Some(state) = &cc.wgpu_render_state {
+        let info = state.adapter.get_info();
+        tracing::info!(placa = info.name, driver = info.driver_info, "DirectX");
+    }
+    if let Some(gl) = &cc.gl {
+        use eframe::glow::{self, HasContext};
+        // SAFETY: o contexto está ativo durante a criação do aplicativo.
+        let text = |name| unsafe { gl.get_parameter_string(name) };
+        let (card, version) = (text(glow::RENDERER), text(glow::VERSION));
+        tracing::info!(placa = card, driver = version, "OpenGL");
+    }
+}
+
+/// Anota no log quando a interface ou uma consulta para de responder.
+pub fn watch() {
+    let run = || {
+        let mut watchdog = Watchdog::default();
+        loop {
+            thread::sleep(TICK);
+            watchdog.check();
+        }
+    };
+    let started = thread::Builder::new().name("vigia".into()).spawn(run);
+    if let Err(error) = started {
+        tracing::warn!(%error, "sem o vigia da interface");
+    }
+}
+
 struct HardwareMonitor {
+    /// Existe até a abertura ser considerada boa.
+    opening: Option<Opening>,
+    opened: Instant,
     state: AppState,
     /// Preferências já aplicadas ao egui.
     applied: Option<Settings>,
@@ -89,11 +159,22 @@ struct HardwareMonitor {
 }
 
 impl HardwareMonitor {
-    fn new(ctx: &egui::Context, minimized: bool) -> Self {
+    /// Só grava uma vez.
+    fn opening_succeeded(&mut self) {
+        if let Some(opening) = self.opening.take() {
+            opening.succeeded();
+        }
+    }
+
+    fn new(ctx: &egui::Context, minimized: bool, opening: Opening) -> Self {
+        liveness::stage("carregar o tema");
         theme::install(ctx);
+        liveness::stage("iniciar os coletores");
         let repaint = ctx.clone();
         let mut state = AppState::new(Arc::new(move || repaint.request_repaint()));
+        liveness::stage("abrir os arquivos");
         state.open_files();
+        liveness::stage("criar o ícone na bandeja");
         let repaint = ctx.clone();
         let tray = Tray::start(move || repaint.request_repaint());
         let tray = tray.inspect_err(|error| tracing::info!(%error, "sem ícone na bandeja"));
@@ -102,7 +183,10 @@ impl HardwareMonitor {
         if !hide {
             state.window_shown();
         }
+        liveness::stage("desenhar a primeira tela");
         Self {
+            opening: Some(opening),
+            opened: Instant::now(),
             state,
             applied: None,
             hide,
@@ -185,7 +269,20 @@ impl HardwareMonitor {
 }
 
 impl eframe::App for HardwareMonitor {
+    /// Fechar normalmente também mostra que a janela respondia.
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.opening_succeeded();
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Só o segundo quadro prova que o primeiro chegou à tela.
+        if ctx.cumulative_frame_nr() == 1 {
+            liveness::stage("em uso");
+        }
+        liveness::beat();
+        if self.opened.elapsed() >= OPENING_TRIAL {
+            self.opening_succeeded();
+        }
         self.state.poll();
         self.background(ctx);
         self.floating.update(&self.state);
