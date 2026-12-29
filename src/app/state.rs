@@ -4,7 +4,6 @@ use std::{
     collections::{BTreeMap, HashMap},
     fs, io,
     path::PathBuf,
-    sync::atomic::Ordering,
     time::{Duration, Instant},
 };
 
@@ -29,7 +28,7 @@ use super::{
     watch,
 };
 use crate::{
-    collectors::{self, CollectorInfo, ExternalPort},
+    collectors::{self, CollectorInfo, SensorLink, SensorRequest},
     core::{
         compat::CompatReport,
         fingerprint::Fingerprint,
@@ -79,7 +78,9 @@ pub struct AppState {
     collectors: Vec<CollectorInfo>,
     health: HashMap<&'static str, Health>,
     monitor: Monitor,
-    external_port: ExternalPort,
+    sensors: SensorLink,
+    /// Pedidos de autorização para ler os sensores internos.
+    sensor_attempts: u32,
     paused: bool,
     notify: Notify,
     settings_path: Option<PathBuf>,
@@ -107,8 +108,9 @@ impl AppState {
             .as_deref()
             .map(settings::load)
             .unwrap_or_default();
-        let external_port = ExternalPort::new(settings.external.active_port().into());
-        let collectors = collectors::all(external_port.clone());
+        let sensors = SensorLink::default();
+        sensors.set(sensor_request(&settings, 0));
+        let collectors = collectors::all(sensors.clone());
         let infos = collectors.iter().map(|c| c.info()).collect();
         Self {
             page: Page::default(),
@@ -136,7 +138,8 @@ impl AppState {
             collectors: infos,
             health: HashMap::new(),
             monitor: Monitor::start(collectors, &settings.interval_map(), notify.clone()),
-            external_port,
+            sensors,
+            sensor_attempts: 0,
             paused: false,
             notify,
             settings_path,
@@ -466,6 +469,20 @@ impl AppState {
     }
 
     /// Aplica e grava novas preferências.
+    /// Libera um novo pedido de autorização para os sensores internos.
+    pub fn retry_sensors(&mut self) {
+        self.sensor_attempts += 1;
+        self.sensors
+            .set(sensor_request(&self.settings, self.sensor_attempts));
+    }
+
+    /// A janela apareceu. Um pedido do Windows não surpreende mais a pessoa.
+    pub fn window_shown(&mut self) {
+        if self.sensor_attempts == 0 {
+            self.retry_sensors();
+        }
+    }
+
     pub fn update_settings(&mut self, settings: Settings) {
         if settings == self.settings {
             return;
@@ -477,8 +494,8 @@ impl AppState {
             _ => self.open_archive(),
         }
         self.store.set_retention(retention(&self.settings));
-        self.external_port
-            .store(self.settings.external.active_port(), Ordering::Relaxed);
+        self.sensors
+            .set(sensor_request(&self.settings, self.sensor_attempts));
         for info in &self.collectors {
             if let Some(interval) = self.interval(*info) {
                 self.monitor.set_interval(info.id, interval);
@@ -564,6 +581,14 @@ fn save_alert(archive: &Archive, occurrence: &Occurrence) {
 fn startup_command() -> Option<String> {
     let program = std::env::current_exe().ok()?;
     Some(format!("\"{}\" {MINIMIZED_FLAG}", program.display()))
+}
+
+fn sensor_request(settings: &Settings, attempt: u32) -> SensorRequest {
+    SensorRequest {
+        source: settings.external.source,
+        port: settings.external.port,
+        attempt,
+    }
 }
 
 fn retention(settings: &Settings) -> TimeDelta {

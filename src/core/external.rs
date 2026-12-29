@@ -1,4 +1,5 @@
-//! Leitura do JSON que o LibreHardwareMonitor publica no próprio computador.
+//! Sensores que o Windows não mostra, e a leitura do JSON que o
+//! LibreHardwareMonitor publica no próprio computador.
 //!
 //! O conteúdo vem de outro programa: tudo é conferido e limitado aqui.
 
@@ -35,10 +36,12 @@ pub struct Sensor {
     pub value: Option<f64>,
 }
 
-/// O que interessa das leituras do programa.
+/// O que interessa das leituras.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Readings {
     pub cpu_temperature: Option<Sensor>,
+    /// Temperatura em que o processador reduz o clock.
+    pub cpu_limit: Option<f64>,
     pub cpu_voltage: Option<Sensor>,
     pub others: Vec<Sensor>,
 }
@@ -85,6 +88,7 @@ pub fn parse(json: &[u8]) -> Option<Readings> {
     });
     Some(Readings {
         cpu_temperature,
+        cpu_limit: None,
         cpu_voltage,
         others: sensors,
     })

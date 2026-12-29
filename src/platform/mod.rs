@@ -36,8 +36,8 @@ use crate::core::{
 pub use direct_file::DirectFile;
 /// Sensores que mantêm consultas abertas entre as leituras.
 pub use inventory::{
-    CpuSensors, DeviceWatch, DriveSensors, GpuSensors, Instance, Overlay, ProcessSensors,
-    ThermalSensors, Tray, single_instance,
+    CoreSensors, CpuSensors, DeviceWatch, DriveSensors, GpuSensors, Instance, Overlay,
+    ProcessSensors, ThermalSensors, Tray, single_instance,
 };
 
 /// Tempo acumulado de um processador lógico desde a inicialização. A unidade
@@ -228,6 +228,16 @@ pub fn is_elevated() -> bool {
 /// devolve o código de saída.
 pub fn run_elevated(arguments: &[&str]) -> Field<u32> {
     inventory::run_elevated(arguments)
+}
+
+/// Como [`run_elevated`], mas não espera o programa terminar.
+pub fn start_elevated(arguments: &[&str]) -> Field<()> {
+    inventory::start_elevated(arguments)
+}
+
+/// Versão do driver PawnIO instalado, se houver.
+pub fn pawnio_version() -> Option<String> {
+    inventory::pawnio_version()
 }
 
 pub fn running_processes() -> Field<Vec<Process>> {

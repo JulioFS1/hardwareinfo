@@ -75,15 +75,16 @@ pub fn cpu_microcode() -> Field<u32> {
     )
 }
 
+pub fn physical_cores() -> Field<Vec<PROCESSOR_RELATIONSHIP>> {
+    // SAFETY: o tipo é o da relação pedida.
+    unsafe { relations(RelationProcessorCore) }
+}
+
 pub fn cpu_topology() -> Field<CpuTopology> {
     let mut topology = CpuTopology::default();
-    // SAFETY: os tipos correspondem à relação pedida em cada chamada.
-    let (cores, caches) = unsafe {
-        (
-            relations::<PROCESSOR_RELATIONSHIP>(RelationProcessorCore)?,
-            relations::<CACHE_RELATIONSHIP>(RelationCache)?,
-        )
-    };
+    // SAFETY: o tipo é o da relação pedida.
+    let caches = unsafe { relations::<CACHE_RELATIONSHIP>(RelationCache)? };
+    let cores = physical_cores()?;
     let top = cores.iter().map(|c| c.EfficiencyClass).max().unwrap_or(0);
     let performance = cores.iter().filter(|c| c.EfficiencyClass == top).count();
     if performance < cores.len() {

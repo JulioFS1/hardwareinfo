@@ -98,10 +98,14 @@ impl HardwareMonitor {
         let tray = Tray::start(move || repaint.request_repaint());
         let tray = tray.inspect_err(|error| tracing::info!(%error, "sem ícone na bandeja"));
         let tray = tray.ok();
+        let hide = minimized && tray.is_some();
+        if !hide {
+            state.window_shown();
+        }
         Self {
             state,
             applied: None,
-            hide: minimized && tray.is_some(),
+            hide,
             tray,
             tip: String::new(),
             unreachable_since: None,
@@ -129,6 +133,7 @@ impl HardwareMonitor {
         {
             self.unreachable_since = None;
             ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+            self.state.window_shown();
         }
         for event in tray.try_events() {
             match event {
@@ -140,6 +145,7 @@ impl HardwareMonitor {
                     ] {
                         ctx.send_viewport_cmd(command);
                     }
+                    self.state.window_shown();
                 }
                 TrayEvent::TogglePause => self.state.set_paused(!self.state.paused()),
                 TrayEvent::ToggleOverlay => {

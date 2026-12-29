@@ -211,6 +211,17 @@ fn under_hypervisor() -> bool {
     false
 }
 
+#[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+pub(super) fn is_intel() -> bool {
+    let vendor = raw_cpuid::CpuId::new().get_vendor_info();
+    vendor.is_some_and(|vendor| vendor.as_str() == "GenuineIntel")
+}
+
+#[cfg(not(any(target_arch = "x86_64", target_arch = "x86")))]
+pub(super) fn is_intel() -> bool {
+    false
+}
+
 fn socket() -> hardware::Field<String> {
     let raw = platform::smbios()?;
     let table = RawSmbios::parse(&raw).ok_or_else(super::smbios_error)?;

@@ -54,9 +54,13 @@ Também não é um coletor: a lista tem hierarquia e muda por aviso do sistema, 
 - `monitoring::archive` soma a energia por dia e por componente; `app::energy` guarda o resumo e calcula o custo.
 - `monitoring::benchmark` roda os testes em uma thread que pode ser cancelada. `app::benchmarks` guarda até 20 resultados por componente em `desempenho.json`.
 
-## Sensores de outro programa
+## Sensores internos
 
-`collectors::external` consulta o LibreHardwareMonitor por `platform::local_http`, e `core::external` interpreta a resposta. A porta fica em um valor atômico compartilhado com `AppState`; zero desliga a leitura. Com a opção desligada, o mesmo coletor informa por que os sensores faltam.
+`collectors::external` lê os sensores que o Windows não mostra, da fonte escolhida em Configurações. `SensorLink` leva a escolha de `AppState` até a thread do coletor.
+
+Com o PawnIO, `monitoring::cpu_helper` executa o programa como administrador com `--sensores-cpu`. Esse processo abre `platform::CoreSensors` e devolve um `core::cpu_sensor::CpuSample` por pedido. Fechar a conexão o encerra.
+
+Com o LibreHardwareMonitor, o coletor consulta o LibreHardwareMonitor por `platform::local_http`, e `core::external` interpreta a resposta. Com a opção desligada, o mesmo coletor informa por que os sensores faltam.
 
 ## Garantias
 

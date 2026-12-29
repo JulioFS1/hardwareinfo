@@ -94,6 +94,8 @@ pub mod metric {
     pub const CPU_CLOCK: Metric = Metric("cpu.clock.current");
     pub const CPU_CLOCK_HIGHEST: Metric = Metric("cpu.clock.highest");
     pub const CPU_TEMPERATURE: Metric = Metric("cpu.temperature");
+    /// Temperatura em que o processador reduz o clock.
+    pub const CPU_TEMPERATURE_LIMIT: Metric = Metric("cpu.temperature.limit");
     pub const CPU_POWER: Metric = Metric("cpu.power");
     pub const CPU_CORES_POWER: Metric = Metric("cpu.power.cores");
     pub const CPU_DRAM_POWER: Metric = Metric("cpu.power.dram");
@@ -347,6 +349,8 @@ pub enum Source {
     StorageDriver,
     /// Programa à parte, consultado só se a pessoa ligar.
     LibreHardwareMonitor,
+    /// Driver à parte, consultado só se a pessoa ligar.
+    PawnIo,
     /// Tabelas de nomes embutidas no aplicativo.
     BuiltIn,
 }
@@ -365,6 +369,7 @@ impl Source {
             Self::PerformanceCounters => "Contadores do Windows",
             Self::StorageDriver => "Driver do disco",
             Self::LibreHardwareMonitor => "LibreHardwareMonitor",
+            Self::PawnIo => "PawnIO",
             Self::BuiltIn => "Tabela interna",
         }
     }

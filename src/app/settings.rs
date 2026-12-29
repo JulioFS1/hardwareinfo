@@ -9,6 +9,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use crate::collectors::SensorSource;
+
 use super::{alerts::Rule, overlay::OverlayView, ranking::AppsView, watch::Watch};
 
 pub const INTERVAL_CHOICES: [u64; 6] = [1, 2, 5, 10, 30, 60];
@@ -24,28 +26,35 @@ pub enum ThemeChoice {
     Dark,
 }
 
-/// Leitura de sensores pelo LibreHardwareMonitor.
+/// Leitura de sensores que o Windows não mostra a um programa comum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ExternalSensors {
-    pub on: bool,
+    pub source: SensorSource,
+    /// Porta do LibreHardwareMonitor.
     pub port: u16,
+    /// Como a versão 0.9.0 gravava a escolha do LibreHardwareMonitor.
+    #[serde(rename = "on", skip_serializing)]
+    legacy: bool,
 }
 
 impl Default for ExternalSensors {
     /// A porta é a que o programa usa de fábrica.
     fn default() -> Self {
         Self {
-            on: false,
+            source: SensorSource::Off,
             port: 8085,
+            legacy: false,
         }
     }
 }
 
 impl ExternalSensors {
-    /// Porta a consultar, ou zero quando a leitura está desligada.
-    pub fn active_port(self) -> u16 {
-        if self.on { self.port } else { 0 }
+    fn sanitize(&mut self) {
+        self.port = self.port.max(1);
+        if std::mem::take(&mut self.legacy) && self.source == SensorSource::Off {
+            self.source = SensorSource::LibreHardwareMonitor;
+        }
     }
 }
 
@@ -108,7 +117,7 @@ impl Settings {
             self.energy_price = 0.0;
         }
         self.energy_price = self.energy_price.clamp(0.0, 100.0);
-        self.external.port = self.external.port.max(1);
+        self.external.sanitize();
         self.overlay.sanitize();
         self.apps.rows = self.apps.rows.clamp(1, 20);
         self.history_minutes = self.history_minutes.clamp(1, 60);

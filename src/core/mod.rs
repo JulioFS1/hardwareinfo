@@ -2,6 +2,7 @@
 
 pub mod benchmark;
 pub mod compat;
+pub mod cpu_sensor;
 pub mod devices;
 pub mod disk_usage;
 pub mod drive_health;

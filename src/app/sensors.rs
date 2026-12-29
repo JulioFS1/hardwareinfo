@@ -191,6 +191,7 @@ pub fn named(name: &str) -> Option<Metric> {
 /// Limite que o próprio fabricante define para a leitura, se houver.
 pub fn manufacturer_limit(store: &MetricStore, sensor: &Sensor) -> Option<f64> {
     let source = match sensor.metric {
+        metric::CPU_TEMPERATURE => metric::CPU_TEMPERATURE_LIMIT,
         metric::GPU_TEMPERATURE => metric::GPU_SLOWDOWN,
         metric::DRIVE_TEMPERATURE => metric::DRIVE_WARNING,
         _ => return None,

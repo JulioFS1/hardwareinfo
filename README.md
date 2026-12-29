@@ -6,13 +6,13 @@ Estado atual: **Fase 7 (painel flutuante, energia e testes de desempenho)**. Vej
 
 ## Usar
 
-Abra `hardware-monitor.exe`. Não precisa instalar nem executar como administrador. Só desativar ou reativar um dispositivo pede autorização.
+Abra `hardware-monitor.exe`. Não precisa instalar nem executar como administrador. Só desativar ou reativar um dispositivo e ler a temperatura pelo PawnIO pedem autorização.
 
 `hardware-monitor.exe --diagnostico relatorio.json` grava o diagnóstico de compatibilidade sem abrir a janela.
 
 Configurações, histórico, assinaturas e logs ficam em `%LOCALAPPDATA%\HardwareMonitor\data`. Nada é enviado pela rede.
 
-A temperatura da CPU e os sensores da placa-mãe podem ser lidos do LibreHardwareMonitor. Veja [como ligar](docs/VERSAO-0.9.0.md).
+A temperatura da CPU e os sensores da placa-mãe são opcionais. A temperatura pode vir do [PawnIO](docs/VERSAO-0.10.0.md), e os dois podem vir do [LibreHardwareMonitor](docs/VERSAO-0.9.0.md).
 
 ## Compilar
 
@@ -29,3 +29,5 @@ No Linux, `./check.sh` roda formatação, clippy para Linux e Windows e os teste
 ## Licenças de terceiros
 
 As fontes IBM Plex Sans e JetBrains Mono usam a SIL Open Font License; os textos estão em `assets/fonts`.
+
+O módulo IntelMSR do PawnIO.Modules usa a LGPL-2.1 ou posterior; a origem e o texto estão em `assets/pawnio`.

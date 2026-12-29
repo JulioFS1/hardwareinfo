@@ -20,7 +20,9 @@ mod thermal;
 
 use std::time::Duration;
 
-pub use external::{BOARD_PART, ExternalPort, PREFIX as EXTERNAL_PREFIX};
+pub use external::{
+    BOARD_PART, PREFIX as EXTERNAL_PREFIX, SensorLink, SensorRequest, SensorSource,
+};
 pub use processes::PREFIX as PROCESS_PREFIX;
 
 use crate::core::{error::CollectorError, metrics::MetricSample};
@@ -87,7 +89,7 @@ pub trait Collector: Send {
     }
 }
 
-pub fn all(external: ExternalPort) -> Vec<Box<dyn Collector>> {
+pub fn all(sensors: SensorLink) -> Vec<Box<dyn Collector>> {
     vec![
         Box::new(system::SystemCollector),
         Box::new(cpu::CpuCollector::default()),
@@ -99,7 +101,7 @@ pub fn all(external: ExternalPort) -> Vec<Box<dyn Collector>> {
         Box::new(network::NetworkCollector::default()),
         Box::new(power::PowerCollector),
         Box::new(thermal::ThermalCollector::default()),
-        Box::new(external::ExternalCollector::new(external)),
+        Box::new(external::ExternalCollector::new(sensors)),
         Box::new(processes::ProcessCollector::default()),
         Box::new(app_usage::AppUsageCollector::default()),
     ]

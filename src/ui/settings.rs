@@ -16,6 +16,7 @@ use crate::{
         },
         state::AppState,
     },
+    collectors::SensorSource,
     core::metrics::{Outcome, Source},
     platform::Autostart,
 };
@@ -70,7 +71,7 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
             });
         }
     });
-    panel(ui, "Sensores de outro programa", |ui| {
+    panel(ui, "Sensores internos", |ui| {
         external(ui, state, &mut settings.external);
     });
     if state.autostart != Autostart::Unsupported {
@@ -121,18 +122,20 @@ fn archive(ui: &mut Ui, state: &mut AppState) {
     ui.data_mut(|data| data.insert_temp(asking, is_asking));
 }
 
-/// O Windows só mostra estes sensores a um driver de kernel, que o aplicativo
-/// não tem.
-fn external(ui: &mut Ui, state: &AppState, external: &mut ExternalSensors) {
+/// O Windows só mostra estes sensores a um driver de kernel.
+fn external(ui: &mut Ui, state: &mut AppState, external: &mut ExternalSensors) {
     let muted = palette(ui).muted;
-    let was_on = external.on;
-    setting_row(ui, "Ler do LibreHardwareMonitor", |ui| {
-        let options = [(false, "Não".to_owned()), (true, "Sim".to_owned())];
-        choices(ui, "externo", &mut external.on, options);
-        let hint = "Temperatura da CPU, tensões e ventoinhas da placa-mãe.";
-        ui.label(RichText::new(hint).color(muted));
+    let before = external.source;
+    setting_row(ui, "Temperatura da CPU", |ui| {
+        let options = [
+            (SensorSource::Off, "Não ler"),
+            (SensorSource::PawnIo, "PawnIO"),
+            (SensorSource::LibreHardwareMonitor, "LibreHardwareMonitor"),
+        ];
+        let options = options.map(|(source, label)| (source, label.to_owned()));
+        choices(ui, "externo", &mut external.source, options);
     });
-    if external.on {
+    if external.source == SensorSource::LibreHardwareMonitor {
         setting_row(ui, "Porta", |ui| {
             let port = DragValue::new(&mut external.port).range(1..=u16::MAX);
             ui.add(port.update_while_editing(false));
@@ -140,29 +143,46 @@ fn external(ui: &mut Ui, state: &AppState, external: &mut ExternalSensors) {
             ui.label(RichText::new(hint).color(muted));
         });
     }
-    if external.on && was_on {
-        let (level, title, detail) = external_status(state);
+    let wanted = match external.source {
+        SensorSource::Off => None,
+        SensorSource::PawnIo => Some(Source::PawnIo),
+        SensorSource::LibreHardwareMonitor => Some(Source::LibreHardwareMonitor),
+    };
+    if let Some(source) = wanted.filter(|_| external.source == before) {
+        let (level, title, detail) = external_status(state, source);
         status_row(ui, level, title, "", &detail);
+        let can_retry = source == Source::PawnIo && level == Level::Warning;
+        if can_retry && ui.button("Tentar de novo").clicked() {
+            state.retry_sensors();
+        }
     }
-    let steps = "Abra o LibreHardwareMonitor como administrador e ligue Options > Remote Web Server > Run. Ele é um programa à parte, gratuito, e instala um driver próprio, que alguns anticheats bloqueiam. O Hardware Monitor só consulta o endereço 127.0.0.1, neste computador.";
+    let steps = match external.source {
+        SensorSource::Off => {
+            "O Windows não mostra a temperatura da CPU a um programa comum. O PawnIO é um driver assinado, que você instala uma vez. O LibreHardwareMonitor é um programa que precisa ficar aberto e lê também a placa-mãe."
+        }
+        SensorSource::PawnIo => {
+            "Instale o PawnIO 2.2.0 ou mais novo, de pawnio.eu. O Windows pede a sua autorização cada vez que o Hardware Monitor abre, para um auxiliar que só lê os sensores. Alguns anticheats bloqueiam versões antigas do PawnIO."
+        }
+        SensorSource::LibreHardwareMonitor => {
+            "Abra o LibreHardwareMonitor como administrador e ligue Options > Remote Web Server > Run. Ele é um programa à parte, gratuito, e instala o PawnIO. O Hardware Monitor só consulta o endereço 127.0.0.1, neste computador."
+        }
+    };
     ui.label(RichText::new(steps).color(muted));
 }
 
-fn external_status(state: &AppState) -> (Level, &'static str, String) {
+fn external_status(state: &AppState, source: Source) -> (Level, &'static str, String) {
     let samples = state.store.snapshot().into_iter();
-    let samples: Vec<_> = samples
-        .filter(|sample| sample.source == Source::LibreHardwareMonitor)
-        .collect();
+    let samples: Vec<_> = samples.filter(|sample| sample.source == source).collect();
     let count = samples.iter().filter(|s| s.number().is_some()).count();
     if count > 0 {
-        return (
-            Level::Ok,
-            "Conectado",
-            format!("{count} sensores com leitura"),
-        );
+        return (Level::Ok, "Lendo", format!("{count} leituras"));
     }
     match samples.first().map(|sample| sample.outcome()) {
         Some(Outcome::Missing { detail, .. }) => (Level::Warning, "Sem leitura", detail.clone()),
+        _ if source == Source::PawnIo => {
+            let detail = "Aguardando a sua autorização no Windows";
+            (Level::Neutral, "Iniciando", detail.into())
+        }
         _ => (Level::Neutral, "Consultando", String::new()),
     }
 }

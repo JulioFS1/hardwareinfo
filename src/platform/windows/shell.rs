@@ -49,13 +49,17 @@ fn execute(file: &str, parameters: &str, verb: PCWSTR, visible: bool) -> Field<O
     }
 }
 
-/// Executa este mesmo programa como administrador e espera ele terminar. O
-/// Windows pede a autorização do usuário.
-pub fn run_elevated(arguments: &[&str]) -> Field<u32> {
+fn elevated(arguments: &[&str]) -> Field<Owned<HANDLE>> {
     let program = std::env::current_exe().map_err(|e| CollectorError::Query(e.to_string()))?;
     let parameters: Option<Vec<_>> = arguments.iter().map(|text| quoted(text)).collect();
     let parameters = provided(parameters)?.join(" ");
-    let process = execute(&program.to_string_lossy(), &parameters, w!("runas"), false)?;
+    execute(&program.to_string_lossy(), &parameters, w!("runas"), false)
+}
+
+/// Executa este mesmo programa como administrador e espera ele terminar. O
+/// Windows pede a autorização do usuário.
+pub fn run_elevated(arguments: &[&str]) -> Field<u32> {
+    let process = elevated(arguments)?;
     let mut code = 0;
     // SAFETY: o processo foi aberto por nós e continua válido.
     unsafe {
@@ -63,6 +67,11 @@ pub fn run_elevated(arguments: &[&str]) -> Field<u32> {
         GetExitCodeProcess(*process, &mut code).map_err(|e| collector_error(&e))?;
     }
     Ok(code)
+}
+
+/// Como [`run_elevated`], mas não espera o programa terminar.
+pub fn start_elevated(arguments: &[&str]) -> Field<()> {
+    elevated(arguments).map(drop)
 }
 
 /// Argumento entre aspas. Recusa os que poderiam virar mais de um.

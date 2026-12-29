@@ -196,6 +196,24 @@ pub fn is_elevated() -> bool {
 pub fn run_elevated(_: &[&str]) -> Field<u32> {
     missing()
 }
+pub fn start_elevated(_: &[&str]) -> Field<()> {
+    missing()
+}
+pub fn pawnio_version() -> Option<String> {
+    None
+}
+
+pub struct CoreSensors;
+
+impl CoreSensors {
+    pub fn open() -> Field<Self> {
+        missing()
+    }
+    pub fn read(&self) -> Field<crate::core::cpu_sensor::CpuSample> {
+        missing()
+    }
+}
+
 pub fn running_processes() -> Field<Vec<Process>> {
     missing()
 }

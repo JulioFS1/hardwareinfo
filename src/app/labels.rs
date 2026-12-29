@@ -37,6 +37,7 @@ const LABELS: &[(Metric, &str)] = &[
     (metric::CPU_CLOCK, "Clock médio"),
     (metric::CPU_CLOCK_HIGHEST, "Clock mais alto"),
     (metric::CPU_TEMPERATURE, "Temperatura do pacote"),
+    (metric::CPU_TEMPERATURE_LIMIT, "Limite de temperatura"),
     (metric::CPU_POWER, "Consumo do pacote"),
     (metric::CPU_CORES_POWER, "Consumo dos núcleos"),
     (metric::CPU_DRAM_POWER, "Consumo da memória RAM"),

@@ -5,7 +5,7 @@ use windows::{
     core::HSTRING,
 };
 
-use crate::core::hardware::Field;
+use crate::core::hardware::{Field, provided};
 
 fn read(key: &str, name: &str) -> Field<Vec<u8>> {
     let mut buffer = vec![0u8; 256];
@@ -29,6 +29,19 @@ fn read(key: &str, name: &str) -> Field<Vec<u8>> {
         .map_err(|error| super::collector_error(&error))?;
     buffer.truncate(size as usize);
     Ok(buffer)
+}
+
+/// Texto gravado pelo Windows em UTF-16, com um zero no fim.
+pub fn text(key: &str, name: &str) -> Field<String> {
+    let bytes = read(key, name)?;
+    let units = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| u16::from_le_bytes(*b));
+    let units: Vec<u16> = units.take_while(|unit| *unit != 0).collect();
+    let text = String::from_utf16_lossy(&units);
+    provided((!text.is_empty()).then_some(text))
 }
 
 pub fn dword(key: &str, name: &str) -> Field<Option<u32>> {

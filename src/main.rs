@@ -14,7 +14,7 @@ use hardware_monitor::{
         logging,
         state::{AppState, MINIMIZED_FLAG},
     },
-    monitoring::device_control,
+    monitoring::{cpu_helper, device_control},
     platform, ui,
 };
 
@@ -35,6 +35,11 @@ fn main() -> ExitCode {
                     .unwrap_or_default()
             };
             return ExitCode::from(device_control::run_command(&text(), &text()));
+        }
+        Some(flag) if flag == cpu_helper::FLAG => {
+            let mut text = || args.next().and_then(|a| a.into_string().ok());
+            let (port, token) = (text().unwrap_or_default(), text().unwrap_or_default());
+            cpu_helper::run_command(&port, &token).map_err(|error| error.to_string())
         }
         flag => {
             let Some(_instance) = platform::single_instance() else {

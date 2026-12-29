@@ -60,6 +60,8 @@
 58. **Teste de disco com um arquivo temporário de 1 GiB, sem o cache do Windows.** O arquivo é criado com a opção de apagar ao fechar, então some mesmo se o programa for encerrado. Os testes só rodam quando a pessoa pede.
 59. **Linux, macOS, ADLX e IGCL avaliados, e não implementados.** Falta hardware para validar os valores. A análise está em [AVALIACAO-FASE-7.md](AVALIACAO-FASE-7.md).
 60. **Sensores de kernel pelo LibreHardwareMonitor, desligado por padrão.** O aplicativo continua sem driver e só consulta `127.0.0.1`. O conteúdo é tratado como não confiável: há limites de tamanho, de tempo e de quantidade, e valores impossíveis aparecem como "Sensor ausente". Com o programa fechado, a leitura é "Indisponível agora", e uma nova tentativa ocorre a cada 10 s.
+61. **Temperatura da CPU pelo PawnIO, em um auxiliar separado.** O driver só atende a administradores. Em vez de elevar a janela inteira, o programa executa a si mesmo para esta única leitura. Os dois conversam em `127.0.0.1`, com uma senha aleatória por execução, e o auxiliar não aceita comandos. O pedido de autorização só aparece com a janela visível e não se repete sozinho.
+62. **Módulo oficial do PawnIO embutido, sem modificação.** O driver recusa módulos sem a assinatura do projeto. O usado só lê registradores de uma lista. O instalador do driver não acompanha o programa: a pessoa o baixa do site oficial.
 
 ## Bibliotecas
 
@@ -75,5 +77,6 @@
 | nvml-wrapper 0.13 | Placas NVIDIA | MIT ou Apache-2.0 |
 | libloading 0.9 | Bibliotecas dos demais fabricantes | ISC |
 | serde, serde_json, thiserror, chrono, directories | Dados, erros, datas e pastas | MIT ou Apache-2.0 |
+| Módulo IntelMSR do PawnIO.Modules | Temperatura da CPU, com o PawnIO instalado | LGPL-2.1 |
 | tracing, tracing-subscriber, tracing-appender | Log | MIT |
 | winresource (compilação) | Ícone e manifesto | MIT |
