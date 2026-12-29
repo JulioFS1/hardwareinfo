@@ -98,6 +98,11 @@ pub fn cpu_nominal_mhz() -> Field<u32> {
     inventory::cpu_nominal_mhz()
 }
 
+/// Se o computador funciona com bateria, sem chegar ao driver dela.
+pub fn is_portable() -> bool {
+    inventory::is_portable()
+}
+
 pub fn memory_commit() -> Field<Commit> {
     inventory::memory_commit()
 }

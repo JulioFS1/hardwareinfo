@@ -14,7 +14,7 @@ Configurações, histórico, assinaturas e logs ficam em `%LOCALAPPDATA%\Hardwar
 
 A temperatura da CPU e os sensores da placa-mãe são opcionais. A temperatura pode vir do [PawnIO](docs/VERSAO-0.10.0.md), e os dois podem vir do [LibreHardwareMonitor](docs/VERSAO-0.9.0.md).
 
-Se a janela travar ao abrir, veja a [versão 0.10.1](docs/VERSAO-0.10.1.md).
+Se a janela travar ao abrir, veja a [versão 0.10.1](docs/VERSAO-0.10.1.md). Em notebooks, o programa abre em [modo seguro](docs/VERSAO-0.10.2.md).
 
 ## Compilar
 

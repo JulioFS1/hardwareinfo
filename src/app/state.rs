@@ -33,6 +33,7 @@ use crate::{
         compat::CompatReport,
         fingerprint::Fingerprint,
         metrics::{DeviceId, Metric, MetricSample, Outcome, SampleStatus, metric},
+        trial,
     },
     monitoring::{
         archive::{AlertRecord, Archive, Key, Reply, Size},
@@ -55,6 +56,8 @@ pub struct AppState {
     pub alerts: Alerts,
     /// Aba aberta na página de sensores.
     pub showing_alerts: bool,
+    /// O aviso de risco do modo seguro está aberto.
+    pub confirming_trial: bool,
     /// Filtro da lista de aplicativos. Não é gravado.
     pub app_filter: String,
     /// Aviso da última ação, exibido no cabeçalho.
@@ -121,6 +124,7 @@ impl AppState {
             closing: Closing::new(notify.clone()),
             alerts: Alerts::default(),
             showing_alerts: false,
+            confirming_trial: false,
             app_filter: String::new(),
             notice: None,
             fingerprints: Fingerprints::default(),
@@ -259,6 +263,7 @@ impl AppState {
                 Event::Samples(id, samples) => self.receive(id, samples),
             }
         }
+        trial::tick();
         self.probes.poll();
         self.disk.poll();
         self.devices.poll();
@@ -462,6 +467,21 @@ impl AppState {
     pub fn set_paused(&mut self, paused: bool) {
         self.paused = paused;
         self.monitor.set_paused(paused);
+    }
+
+    /// Situação do modo seguro, se ele está ligado.
+    pub fn safe_mode(&self) -> Option<trial::Summary> {
+        trial::summary()
+    }
+
+    /// Testa as leituras que faltam, ou outra vez as que travaram.
+    pub fn start_trial(&mut self, first: bool) {
+        if first {
+            trial::consent();
+        } else {
+            trial::retry();
+        }
+        self.restart_probes();
     }
 
     pub fn restart_probes(&mut self) {

@@ -64,6 +64,7 @@
 62. **Módulo oficial do PawnIO embutido, sem modificação.** O driver recusa módulos sem a assinatura do projeto. O usado só lê registradores de uma lista. O instalador do driver não acompanha o programa: a pessoa o baixa do site oficial.
 63. **DirectX 12 quando o OpenGL falha na abertura.** Um driver de vídeo pode travar sem devolver um erro, então a tentativa é gravada em `abertura.txt` antes de começar. Se ela não terminou, a próxima usa o outro modo, e o que funcionou é mantido. A janela é considerada boa depois de 20 s de uso ou ao ser fechada normalmente.
 64. **Um vigia só para o log.** Uma thread percebe quando a interface ou uma consulta para de responder e registra a etapa. Ela não encerra nada. Se uma cópia travada impede outra de abrir, a nova avisa e pede que a pessoa a finalize no Gerenciador de Tarefas.
+65. **Modo seguro em notebooks.** Um deles travou por inteiro quando todas as consultas começaram juntas. Agora elas são liberadas uma a uma, com autorização, e a que estava em andamento quando o computador parou fica desligada. A anotação vai para o disco antes da consulta, porque depois não há quem a grave. Computadores sem bateria seguem como antes.
 
 ## Bibliotecas
 

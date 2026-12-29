@@ -43,6 +43,10 @@ pub fn set_autostart(_: Option<&str>) -> Field<()> {
     missing()
 }
 
+pub fn is_portable() -> bool {
+    false
+}
+
 pub struct Instance;
 
 pub struct Waiting;

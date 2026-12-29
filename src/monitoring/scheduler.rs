@@ -16,7 +16,7 @@ use std::{
 
 use crate::{
     collectors::{Collector, CollectorInfo, SampleResult},
-    core::{error::CollectorError, liveness, metrics::MetricSample},
+    core::{error::CollectorError, liveness, metrics::MetricSample, trial},
 };
 
 /// Chamado quando há novidade, para a interface se redesenhar.
@@ -172,6 +172,7 @@ impl Runner {
     }
 
     fn run_inner(&mut self) -> Result<(), Finished> {
+        let mut pass = Some(self.admission()?);
         self.health(Health::Starting)?;
         let mut failures = 0;
         while let Err(error) = self.guard(|c| c.detect())? {
@@ -221,7 +222,26 @@ impl Runner {
                 }
             }
             first = false;
+            // A primeira leitura completa encerra o teste do modo seguro.
+            pass.take();
             self.wait(backoff(self.interval, failures))?;
+        }
+    }
+
+    /// Espera o modo seguro liberar este coletor.
+    fn admission(&mut self) -> Result<trial::Pass, Finished> {
+        const RETRY: Duration = Duration::from_secs(1);
+        let mut told = None;
+        loop {
+            match trial::enter(self.info.name) {
+                Ok(pass) => return Ok(pass),
+                Err(refusal) => {
+                    if told.replace(refusal) != Some(refusal) {
+                        self.health(Health::Failing(refusal.into()))?;
+                    }
+                    self.wait(RETRY)?;
+                }
+            }
         }
     }
 

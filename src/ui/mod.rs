@@ -22,6 +22,7 @@ mod network;
 mod overlay;
 mod power;
 mod reports;
+mod safe_mode;
 mod sensors;
 mod settings;
 mod shell;
@@ -280,7 +281,9 @@ impl eframe::App for HardwareMonitor {
             liveness::stage("em uso");
         }
         liveness::beat();
-        if self.opened.elapsed() >= OPENING_TRIAL {
+        // Um clique também prova que a janela funciona.
+        let clicked = ctx.input(|input| input.pointer.any_click());
+        if clicked || self.opened.elapsed() >= OPENING_TRIAL {
             self.opening_succeeded();
         }
         self.state.poll();
@@ -297,25 +300,28 @@ impl eframe::App for HardwareMonitor {
         let state = &mut self.state;
         shell::sidebar(ui, state);
         shell::header(ui, state);
-        shell::content(ui, state.page, |ui| match state.page {
-            Page::Dashboard => dashboard::show(ui, state),
-            Page::System => system::show(ui, state),
-            Page::Cpu => cpu::show(ui, state),
-            Page::Memory => memory::show(ui, state),
-            Page::Gpu => gpu::show(ui, state),
-            Page::Motherboard => motherboard::show(ui, state),
-            Page::Storage => storage::show(ui, state),
-            Page::Sensors => sensors::show(ui, state),
-            Page::Devices => devices::show(ui, state),
-            Page::Network => network::show(ui, state),
-            Page::Power => power::show(ui, state),
-            Page::Monitoring => monitoring::show(ui, state),
-            Page::Overlay => overlay::show(ui, state, self.floating.error.as_deref()),
-            Page::Benchmarks => benchmarks::show(ui, state),
-            Page::Diagnostics => diagnostics::show(ui, state),
-            Page::Settings => settings::show(ui, state),
-            Page::Fingerprint => fingerprint::show(ui, state),
-            Page::Reports => reports::show(ui, state),
+        shell::content(ui, state.page, |ui| {
+            safe_mode::show(ui, state);
+            match state.page {
+                Page::Dashboard => dashboard::show(ui, state),
+                Page::System => system::show(ui, state),
+                Page::Cpu => cpu::show(ui, state),
+                Page::Memory => memory::show(ui, state),
+                Page::Gpu => gpu::show(ui, state),
+                Page::Motherboard => motherboard::show(ui, state),
+                Page::Storage => storage::show(ui, state),
+                Page::Sensors => sensors::show(ui, state),
+                Page::Devices => devices::show(ui, state),
+                Page::Network => network::show(ui, state),
+                Page::Power => power::show(ui, state),
+                Page::Monitoring => monitoring::show(ui, state),
+                Page::Overlay => overlay::show(ui, state, self.floating.error.as_deref()),
+                Page::Benchmarks => benchmarks::show(ui, state),
+                Page::Diagnostics => diagnostics::show(ui, state),
+                Page::Settings => settings::show(ui, state),
+                Page::Fingerprint => fingerprint::show(ui, state),
+                Page::Reports => reports::show(ui, state),
+            }
         });
         closing::show(ui, state);
         devices::confirmation(ui, state);

@@ -98,7 +98,7 @@ impl From<ProbeStatus> for Level {
                 Self::Warning
             }
             ProbeStatus::Error => Self::Critical,
-            ProbeStatus::Unsupported => Self::Neutral,
+            ProbeStatus::Unsupported | ProbeStatus::Skipped => Self::Neutral,
         }
     }
 }

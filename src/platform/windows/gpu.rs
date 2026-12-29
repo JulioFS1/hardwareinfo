@@ -35,6 +35,7 @@ use crate::core::{
     compat::ProbeResult,
     error::CollectorError,
     hardware::{Field, GpuInfo, GpuVendorInfo, PciId, PcieLink, provided},
+    trial,
 };
 
 /// Identificador PCI usado pelos adaptadores virtuais da Microsoft.
@@ -91,7 +92,7 @@ pub fn gpus() -> Field<Vec<GpuInfo>> {
                 vendor: if id.vendor == NVIDIA {
                     let nvml = nvml.get_or_insert_with(open_nvml);
                     nvml.as_ref()
-                        .map_err(nvml_error)
+                        .map_err(Clone::clone)
                         .and_then(|nvml| nvidia_info(nvml, address.as_deref()))
                 } else {
                     let detail = "leitura por este fabricante ainda não implementada";
@@ -172,9 +173,12 @@ pub fn system_file(name: &str) -> Option<PathBuf> {
 
 /// Abre a NVML pelo caminho completo em `System32`, para que uma DLL plantada
 /// ao lado do executável não seja carregada.
-pub fn open_nvml() -> Result<Nvml, NvmlError> {
-    let path = system_file("nvml.dll").ok_or(NvmlError::LibraryNotFound)?;
-    Nvml::builder().lib_path(path.as_os_str()).init()
+pub fn open_nvml() -> Field<Nvml> {
+    // Em um notebook, abrir a NVML acorda a placa de vídeo dedicada.
+    let _pass = trial::enter("NVIDIA NVML")?;
+    let path = system_file("nvml.dll").ok_or_else(|| nvml_error(&NvmlError::LibraryNotFound))?;
+    let nvml = Nvml::builder().lib_path(path.as_os_str()).init();
+    nvml.map_err(|e| nvml_error(&e))
 }
 
 pub fn nvml_error(error: &NvmlError) -> CollectorError {
@@ -218,7 +222,7 @@ pub fn nvml() -> ProbeResult {
     let nvml = match open_nvml() {
         Ok(nvml) => nvml,
         Err(error) => {
-            return match nvml_error(&error) {
+            return match error {
                 CollectorError::DriverUnavailable(detail) => ProbeResult::unsupported(detail),
                 other => ProbeResult::error(other.to_string()),
             };

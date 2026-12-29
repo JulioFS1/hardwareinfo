@@ -8,7 +8,7 @@ use std::{
 
 use super::scheduler::Notify;
 use crate::{
-    core::{devices::Inventory, error::CollectorError, hardware::Field},
+    core::{devices::Inventory, error::CollectorError, hardware::Field, trial},
     platform::{self, DeviceWatch},
 };
 
@@ -18,6 +18,9 @@ const SETTLE: Duration = Duration::from_millis(700);
 const REFRESH: Duration = Duration::from_secs(60);
 /// Intervalo quando o Windows não oferece aviso algum.
 const REFRESH_WITHOUT_WATCH: Duration = Duration::from_secs(10);
+
+/// Espera até perguntar de novo ao modo seguro.
+const ADMISSION_RETRY: Duration = Duration::from_secs(1);
 
 enum Signal {
     Changed,
@@ -68,6 +71,21 @@ fn run(
     inventories: &Sender<Field<Inventory>>,
     notify: &Notify,
 ) {
+    // Espera o modo seguro liberar esta consulta.
+    let pass = loop {
+        match trial::enter("Lista de dispositivos") {
+            Ok(pass) => break pass,
+            Err(refusal) => {
+                let _ = inventories.send(Err(refusal.into()));
+                notify();
+            }
+        }
+        match inbox.recv_timeout(ADMISSION_RETRY) {
+            Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+            Ok(Signal::Changed) | Err(RecvTimeoutError::Timeout) => {}
+        }
+    };
+    let mut pass = Some(pass);
     let watch = DeviceWatch::open(Box::new(move || {
         let _ = changed.send(Signal::Changed);
     }));
@@ -85,6 +103,7 @@ fn run(
             return notify();
         }
         notify();
+        pass.take();
         match inbox.recv_timeout(interval) {
             Ok(Signal::Changed) => {}
             Err(RecvTimeoutError::Timeout) => continue,

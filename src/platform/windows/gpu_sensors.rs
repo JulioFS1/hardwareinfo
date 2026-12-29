@@ -43,7 +43,7 @@ struct Gpu {
 
 pub struct GpuSensors {
     gpus: Field<Vec<Gpu>>,
-    nvml: Option<Result<Nvml, NvmlError>>,
+    nvml: Option<Field<Nvml>>,
     counters: Field<Counters>,
 }
 
@@ -109,7 +109,7 @@ impl GpuSensors {
         };
         match &self.nvml {
             Some(nvml) if gpu.id.vendor == NVIDIA => {
-                let device = nvml.as_ref().map_err(nvml_error).and_then(|nvml| {
+                let device = nvml.as_ref().map_err(Clone::clone).and_then(|nvml| {
                     nvml.device_by_pci_bus_id(provided(gpu.address.as_deref())?)
                         .map_err(|e| nvml_error(&e))
                 });

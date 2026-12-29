@@ -11,10 +11,10 @@ use std::{
 
 use hardware_monitor::{
     app::{
-        logging,
+        self, logging,
         state::{AppState, MINIMIZED_FLAG},
     },
-    core::liveness,
+    core::{liveness, trial},
     monitoring::{cpu_helper, device_control},
     platform::{self, Instance, Opening},
     ui,
@@ -28,7 +28,10 @@ fn main() -> ExitCode {
     let result = match args.next() {
         Some(flag) if flag == "--diagnostico" => {
             let path = args.next().unwrap_or_else(|| "diagnostico.json".into());
-            export_diagnostics(Path::new(&path))
+            start_safe_mode(false);
+            let result = export_diagnostics(Path::new(&path));
+            trial::finish();
+            result
         }
         Some(flag) if flag == device_control::FLAG => {
             let mut text = || {
@@ -47,7 +50,10 @@ fn main() -> ExitCode {
             let Some(_instance) = take_turn() else {
                 return ExitCode::SUCCESS;
             };
-            open_window(flag.is_some_and(|flag| flag == MINIMIZED_FLAG))
+            start_safe_mode(flag.as_deref().is_some_and(|flag| flag == SAFE_FLAG));
+            let result = open_window(flag.is_some_and(|flag| flag == MINIMIZED_FLAG));
+            trial::finish();
+            result
         }
     };
     match result {
@@ -57,6 +63,17 @@ fn main() -> ExitCode {
             eprintln!("Erro: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Abre em modo seguro mesmo em um computador sem bateria.
+const SAFE_FLAG: &str = "--modo-seguro";
+
+/// Só os notebooks precisam: neles as placas de vídeo dormem e acordam, e o
+/// firmware responde por mais sensores.
+fn start_safe_mode(forced: bool) {
+    if forced || platform::is_portable() {
+        trial::start(app::data_dir().map(|folder| folder.join("leituras.json")));
     }
 }
 
@@ -110,11 +127,16 @@ fn open_window(minimized: bool) -> Result<(), String> {
 /// `--diagnostico [arquivo]`: grava o relatório de compatibilidade sem abrir
 /// a janela, útil quando a interface não inicia.
 fn export_diagnostics(path: &Path) -> Result<(), String> {
+    const LIMIT: Duration = Duration::from_secs(15);
     let mut state = AppState::new(Arc::new(|| {}));
     // Um coletor travado não impede o relatório de sair.
-    let deadline = Instant::now() + Duration::from_secs(15);
-    let ready = |state: &AppState| state.collected() || Instant::now() >= deadline;
-    while !state.probes.is_done() || !ready(&state) {
+    let mut deadline = Instant::now() + LIMIT;
+
+    while !state.probes.is_done() || !(state.collected() || Instant::now() >= deadline) {
+        // No modo seguro, elas são consultadas uma por vez.
+        if trial::is_busy() {
+            deadline = Instant::now() + LIMIT;
+        }
         thread::sleep(Duration::from_millis(50));
         state.poll();
     }

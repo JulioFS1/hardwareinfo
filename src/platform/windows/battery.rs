@@ -23,6 +23,17 @@ use crate::core::{
     telemetry::{Battery, PowerState},
 };
 
+/// Se o computador tem uma bateria, sem consultar o driver dela.
+pub fn is_portable() -> bool {
+    const NO_BATTERY: u8 = 128;
+    const UNKNOWN: u8 = 255;
+    let mut status = SYSTEM_POWER_STATUS::default();
+    // SAFETY: ponteiro válido para a estrutura de saída.
+    let answered = unsafe { GetSystemPowerStatus(&mut status) }.is_ok();
+    // Na dúvida, vale o cuidado de um notebook.
+    !answered || status.BatteryFlag == UNKNOWN || status.BatteryFlag & NO_BATTERY == 0
+}
+
 pub fn power_state() -> Field<PowerState> {
     let mut status = SYSTEM_POWER_STATUS::default();
     // SAFETY: ponteiro válido para a estrutura de saída.

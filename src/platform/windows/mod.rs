@@ -28,7 +28,7 @@ mod system;
 mod tray;
 mod wmi_probe;
 
-pub use battery::power_state;
+pub use battery::{is_portable, power_state};
 pub use closing::{close_windows, is_running, running_processes, terminate};
 pub use cpu::{cpu_microcode, cpu_nominal_mhz, cpu_times, cpu_topology};
 pub use devices::{DeviceWatch, devices, disable_device, eject_device, enable_device};

@@ -9,6 +9,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use crate::core::trial;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Graphics {
     OpenGl,
@@ -30,7 +32,10 @@ impl Opening {
     pub fn begin(folder: Option<&Path>) -> Self {
         let path = folder.map(|folder| folder.join("abertura.txt"));
         let last = path.as_ref().and_then(|path| fs::read_to_string(path).ok());
+        let innocent = trial::explains_last_failure();
         let graphics = match last.as_deref().map(str::trim) {
+            Some(TRYING_DIRECTX) if innocent && cfg!(windows) => Graphics::DirectX,
+            Some(TRYING_OPENGL) if innocent => Graphics::OpenGl,
             Some(TRYING_OPENGL | DIRECTX_WORKS) if cfg!(windows) => Graphics::DirectX,
             _ => Graphics::OpenGl,
         };

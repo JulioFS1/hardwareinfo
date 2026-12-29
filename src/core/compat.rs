@@ -45,6 +45,8 @@ pub enum ProbeStatus {
     Error,
     /// Não respondeu dentro do prazo.
     TimedOut,
+    /// O modo seguro não deixou consultar.
+    Skipped,
 }
 
 impl ProbeStatus {
@@ -56,6 +58,7 @@ impl ProbeStatus {
             Self::PermissionDenied => "Sem permissão",
             Self::Error => "Erro",
             Self::TimedOut => "Sem resposta",
+            Self::Skipped => "Não testado",
         }
     }
 }

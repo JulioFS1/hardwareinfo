@@ -16,3 +16,4 @@ pub mod overlay;
 pub mod program_history;
 pub mod smbios;
 pub mod telemetry;
+pub mod trial;

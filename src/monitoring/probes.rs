@@ -8,7 +8,10 @@ use std::{
 };
 
 use super::scheduler::Notify;
-use crate::core::compat::{Probe, ProbeEntry, ProbeResult, ProbeStatus};
+use crate::core::{
+    compat::{Probe, ProbeEntry, ProbeResult, ProbeStatus},
+    trial,
+};
 
 /// O WMI pode levar alguns segundos na primeira consulta depois da
 /// inicialização do Windows.
@@ -30,9 +33,7 @@ impl ProbeRun {
                 .name("verificacao".into())
                 .spawn(move || {
                     let begin = Instant::now();
-                    let result = catch_unwind(probe.run)
-                        .unwrap_or_else(|_| ProbeResult::error("falha interna na verificação"));
-                    let entry = entry(&probe, result, begin.elapsed());
+                    let entry = entry(&probe, run(&probe), begin.elapsed());
                     // O destinatário some se o diagnóstico for refeito.
                     let _ = sender.send((index, entry));
                     notify();
@@ -66,6 +67,10 @@ impl ProbeRun {
             );
             self.results[index] = Some(entry);
         }
+        // As que esperam a vez no modo seguro ainda não começaram.
+        if trial::is_busy() {
+            self.started = Instant::now();
+        }
         if self.started.elapsed() < timeout {
             return;
         }
@@ -95,6 +100,14 @@ impl ProbeRun {
     pub fn entries(&self) -> Vec<ProbeEntry> {
         self.results.iter().flatten().cloned().collect()
     }
+}
+
+fn run(probe: &Probe) -> ProbeResult {
+    let _pass = match trial::enter(probe.name) {
+        Ok(pass) => pass,
+        Err(refusal) => return ProbeResult::new(ProbeStatus::Skipped, refusal.text()),
+    };
+    catch_unwind(probe.run).unwrap_or_else(|_| ProbeResult::error("falha interna na verificação"))
 }
 
 fn entry(probe: &Probe, result: ProbeResult, elapsed: Duration) -> ProbeEntry {
